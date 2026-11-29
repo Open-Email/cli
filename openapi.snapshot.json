@@ -57,6 +57,14 @@
               "null"
             ]
           },
+          "forwardMsgsPerHour": {
+            "description": "Inbound-driven egress per rolling hour, over the same per-DOMAIN ledger as forwardMsgsPerDay, so N domains get N x this (null = no hourly limit: it has no platform default; 0 = unlimited). Binds only while the platform's daily forwarding limit is switched on",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "id": {
             "description": "Unique account ULID",
             "type": "string"
@@ -172,6 +180,14 @@
           },
           "recvMsgsPerDay": {
             "description": "Daily inbound message allowance across the account (null = platform default, 0 = unlimited); a backstop — over it inbound is deferred, never bounced",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "recvMsgsPerHour": {
+            "description": "Hourly inbound message allowance across the account, counted over the preceding 60 minutes (null = no hourly limit: it has no platform default; 0 = unlimited); over it inbound is deferred, never bounced",
             "format": "int64",
             "type": [
               "integer",
@@ -294,10 +310,12 @@
           "mailboxSendRcptsPerHour",
           "recvMsgsPerDay",
           "recvBytesPerDay",
+          "recvMsgsPerHour",
           "mailboxCreatesPerDay",
           "addressCreatesPerDay",
           "domainCreatesPerDay",
           "forwardMsgsPerDay",
+          "forwardMsgsPerHour",
           "noticeMailboxId",
           "plan",
           "storageLimitBytes",
@@ -486,7 +504,7 @@
             "type": "boolean"
           },
           "enforcement": {
-            "description": "Configured behavior of this threshold: enforced = exceeding it can trigger refusal; log_only = measured and logged without refusing; off = no threshold applies (`limit` is null). The platform switches log_only on by family: the eight send/mailbox-send limits, recipients a message, the three creation limits and forwarding together; both receive limits together; the account storage pool alone. maxMailboxes and maxMailTemplates remain enforced when finite. This describes limit configuration, not transient ledger health or other refusal checks",
+            "description": "Configured behavior of this threshold: enforced = exceeding it can trigger refusal; log_only = measured and logged without refusing; off = no threshold applies (`limit` is null). The platform switches log_only on by family: the eight send/mailbox-send limits, recipients a message, the three creation limits and forwarding's day and hour together; the three receive limits together; the account storage pool alone. maxMailboxes and maxMailTemplates remain enforced when finite. This describes limit configuration, not transient ledger health or other refusal checks",
             "enum": [
               "enforced",
               "log_only",
@@ -495,7 +513,7 @@
             "type": "string"
           },
           "limit": {
-            "description": "The resolved threshold used by the limit's check: the account's own number, or the platform default when the account stores none. Shadow mode preserves this number; `enforcement` says whether exceeding it can trigger refusal. null = no threshold applies on this axis: the account stores 0 (explicitly unlimited), or it stores null and the platform default is blank or 0 (sendRcptsPerMessage has none, so its null is always no bound), or (mailboxCreatesPerDay, addressCreatesPerDay, domainCreatesPerDay, forwardMsgsPerDay) the deployment has that limit switched off, which makes any account number inert. `value` says which",
+            "description": "The resolved threshold used by the limit's check: the account's own number, or the platform default when the account stores none. Shadow mode preserves this number; `enforcement` says whether exceeding it can trigger refusal. null = no threshold applies on this axis: the account stores 0 (explicitly unlimited), or it stores null and the platform default is blank or 0 (sendRcptsPerMessage has none, so its null is always no bound; recvMsgsPerHour and forwardMsgsPerHour have none either, so their null always means no hourly limit), or (mailboxCreatesPerDay, addressCreatesPerDay, domainCreatesPerDay, forwardMsgsPerDay, forwardMsgsPerHour) the deployment has that limit switched off, which makes any account number inert. `value` says which",
             "format": "int64",
             "type": [
               "integer",
@@ -534,7 +552,7 @@
             "type": "string"
           },
           "limits": {
-            "description": "Every plan limit, keyed by its field name on GET and PATCH /accounts/:accountId, which describe what each bounds. Each NULL value follows the platform's default for that limit; for mailboxSend* (the default for a mailbox with no override of its own, which comes first) that is the platform's per-mailbox send default, and for send* its account send default. maxMailboxes: no API stores 0 for it (positive or null); a row holding 0 anyway is a ceiling of zero, reported as limit 0, enforced, not as unlimited. mailboxCreatesPerDay, addressCreatesPerDay, domainCreatesPerDay and forwardMsgsPerDay: the platform default is also the limit's on switch, so with none set the limit is off. maxMailTemplates: a blank platform default is the built-in 50, so its limit is null only when unlimited. sendRcptsPerMessage has no platform default: its NULL is no bound. forwardMsgsPerDay is counted per domain: N domains get N x this",
+            "description": "Every plan limit, keyed by its field name on GET and PATCH /accounts/:accountId, which describe what each bounds. Each NULL value follows the platform's default for that limit; for mailboxSend* (the default for a mailbox with no override of its own, which comes first) that is the platform's per-mailbox send default, and for send* its account send default. maxMailboxes: no API stores 0 for it (positive or null); a row holding 0 anyway is a ceiling of zero, reported as limit 0, enforced, not as unlimited. mailboxCreatesPerDay, addressCreatesPerDay, domainCreatesPerDay and forwardMsgsPerDay: the platform default is also the limit's on switch, so with none set the limit is off. maxMailTemplates: a blank platform default is the built-in 50, so its limit is null only when unlimited. sendRcptsPerMessage has no platform default: its NULL is no bound. recvMsgsPerHour and forwardMsgsPerHour have none either: their NULL is no hourly limit, and forwardMsgsPerDay's switch is forwardMsgsPerHour's too. forwardMsgsPerDay and forwardMsgsPerHour are counted per domain: N domains get N x each",
             "properties": {
               "addressCreatesPerDay": {
                 "$ref": "#/components/schemas/AccountLimitInForce"
@@ -543,6 +561,9 @@
                 "$ref": "#/components/schemas/AccountLimitInForce"
               },
               "forwardMsgsPerDay": {
+                "$ref": "#/components/schemas/AccountLimitInForce"
+              },
+              "forwardMsgsPerHour": {
                 "$ref": "#/components/schemas/AccountLimitInForce"
               },
               "mailboxCreatesPerDay": {
@@ -570,6 +591,9 @@
                 "$ref": "#/components/schemas/AccountLimitInForce"
               },
               "recvMsgsPerDay": {
+                "$ref": "#/components/schemas/AccountLimitInForce"
+              },
+              "recvMsgsPerHour": {
                 "$ref": "#/components/schemas/AccountLimitInForce"
               },
               "sendMsgsPerDay": {
@@ -603,12 +627,14 @@
               "mailboxSendRcptsPerHour",
               "recvMsgsPerDay",
               "recvBytesPerDay",
+              "recvMsgsPerHour",
               "storageLimitBytes",
               "maxMailboxes",
               "mailboxCreatesPerDay",
               "addressCreatesPerDay",
               "domainCreatesPerDay",
               "forwardMsgsPerDay",
+              "forwardMsgsPerHour",
               "maxMailTemplates"
             ],
             "type": "object"
@@ -744,6 +770,11 @@
             "description": "Account ULID",
             "type": "string"
           },
+          "burstWindowSeconds": {
+            "description": "Duration of the rolling receive window in seconds (3600)",
+            "format": "int64",
+            "type": "integer"
+          },
           "bytes": {
             "description": "Bytes stored in the window, from the staged message sizes",
             "format": "int64",
@@ -766,8 +797,21 @@
             "format": "int64",
             "type": "integer"
           },
+          "messagesHour": {
+            "description": "Messages stored in the preceding 60 minutes, counted against the hourly receive allowance",
+            "format": "int64",
+            "type": "integer"
+          },
           "msgsPerDay": {
             "description": "Receive allowance in force on the message axis (null = unenforced)",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "msgsPerHour": {
+            "description": "Hourly receive allowance in force (null = unenforced)",
             "format": "int64",
             "type": [
               "integer",
@@ -811,8 +855,11 @@
           "bytes",
           "msgsPerDay",
           "bytesPerDay",
+          "messagesHour",
+          "msgsPerHour",
           "mailboxShare",
           "windowSeconds",
+          "burstWindowSeconds",
           "topMailboxes"
         ],
         "type": "object"
@@ -7324,7 +7371,7 @@
             "type": "string"
           },
           "axis": {
-            "description": "The axis that refused (e.g. msgs_per_day, msgs_per_hour, bytes_day, mailbox_creates_day)",
+            "description": "The axis that refused (e.g. msgs_per_day, msgs_per_hour, bytes_day, msgs_hour, mailbox_creates_day)",
             "type": "string"
           },
           "direction": {
@@ -18628,17 +18675,19 @@
                         "mailboxSendRcptsPerHour",
                         "recvMsgsPerDay",
                         "recvBytesPerDay",
+                        "recvMsgsPerHour",
                         "storageLimitBytes",
                         "maxMailboxes",
                         "mailboxCreatesPerDay",
                         "addressCreatesPerDay",
                         "domainCreatesPerDay",
                         "forwardMsgsPerDay",
+                        "forwardMsgsPerHour",
                         "maxMailTemplates"
                       ],
                       "type": "string"
                     },
-                    "maxItems": 18,
+                    "maxItems": 20,
                     "minItems": 1,
                     "type": "array"
                   },
@@ -18653,6 +18702,15 @@
                   },
                   "forwardMsgsPerDay": {
                     "description": "INBOUND-DRIVEN egress per rolling 24h: mail leaving because this tenant configured a route (a remote route, an external group member, a mailbox forward-all), where no local sender exists to charge. The LEDGER is keyed per DOMAIN, so an account holding N domains may forward N x this. Never spends the send allowance — it is metered and billed on its own axis (forwardedMessages on GET /accounts/:accountId/usage). null = the platform default; 0 = unlimited",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "forwardMsgsPerHour": {
+                    "description": "The forwarding bound's HOUR: inbound-driven egress per rolling hour, over the same per-DOMAIN ledger as forwardMsgsPerDay (an account holding N domains may forward N x this an hour). Each forward leaves the hourly count after 60 minutes. Over it, inbound mail bound for a forwarding route is deferred (429 rate_limited, reason msgs_per_hour). Binds only while FORWARD_MSGS_PER_DAY is set, as the day does. No platform default: null = no hourly limit; 0 = unlimited. Recorded as the account's agreed limit",
                     "maximum": 9007199254740991,
                     "minimum": 0,
                     "type": [
@@ -18755,7 +18813,16 @@
                     ]
                   },
                   "recvMsgsPerDay": {
-                    "description": "The RECEIVE allowance (a platform backstop, not a plan axis): messages this ACCOUNT may receive per rolling 24h across every mailbox it owns. Over it, inbound mail is DEFERRED (429 receiving_rate_limited → 451 at the MX; the sending MTA queues), never bounced; one mailbox may draw at most RECV_MAILBOX_SHARE of it. null = the platform default; 0 = unlimited",
+                    "description": "The RECEIVE allowance (a plan number): messages this ACCOUNT may receive per rolling 24h across every mailbox it owns. Over it, inbound mail is DEFERRED (429 receiving_rate_limited → 451 at the MX; the sending MTA queues), never bounced; one mailbox may draw at most RECV_MAILBOX_SHARE of it. null = the platform default; 0 = unlimited. Recorded as the account's agreed limit",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "recvMsgsPerHour": {
+                    "description": "The RECEIVE allowance's HOUR: messages this ACCOUNT may receive per rolling hour across every mailbox it owns. Each accepted delivery leaves the hourly count after 60 minutes. Over it, inbound mail is DEFERRED like the day's (429 receiving_rate_limited, axis msgs_hour), never bounced; one mailbox may draw at most RECV_MAILBOX_SHARE of it. No platform default: null = no hourly limit; 0 = unlimited. Recorded as the account's agreed limit",
                     "maximum": 9007199254740991,
                     "minimum": 0,
                     "type": [
@@ -19142,6 +19209,15 @@
                           "null"
                         ]
                       },
+                      "forwardMsgsPerHour": {
+                        "description": "Inbound-driven egress per rolling hour, over the same per-domain ledger as forwardMsgsPerDay (null = no hourly limit: no platform default, 0 = UNLIMITED). Binds only while FORWARD_MSGS_PER_DAY is set",
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
                       "mailboxCreatesPerDay": {
                         "description": "Mailboxes this account may CREATE per rolling day (null = platform default, 0 = UNLIMITED). A churn bound, not a ceiling — maxMailboxes is the ceiling",
                         "maximum": 9007199254740991,
@@ -19180,6 +19256,15 @@
                       },
                       "recvMsgsPerDay": {
                         "description": "Receive allowance, messages per day (null = platform default, 0 = UNLIMITED)",
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "recvMsgsPerHour": {
+                        "description": "Receive allowance, messages per hour (null = no hourly limit: no platform default, 0 = UNLIMITED)",
                         "maximum": 9007199254740991,
                         "minimum": 0,
                         "type": [
@@ -20791,7 +20876,7 @@
     },
     "/api/v1/accounts/{accountId}/receive-usage": {
       "get": {
-        "description": "Returns the inbound receive allowance's consumption (messages and bytes STORED in the rolling 24-hour window, across every mailbox the account owns), the allowance in force, the per-mailbox fair-share fraction, and the window's heaviest receivers. The allowance is a platform backstop: over it, inbound mail is deferred (429 receiving_rate_limited), never bounced.",
+        "description": "Returns the account's stored messages and bytes over the rolling day, messages over the preceding 60 minutes, the active receive allowances, the per-mailbox fair-share fraction, and the day's heaviest receivers. An exhausted allowance defers inbound mail (429 receiving_rate_limited).",
         "operationId": "get_AccountReceiveUsageGet",
         "parameters": [
           {
@@ -22006,7 +22091,7 @@
     },
     "/api/v1/system/accounts/{accountId}/receive-usage/reset": {
       "post": {
-        "description": "Clears the rolling 24-hour inbound receive allowance counters for an account, every shard included, so mail deferred with 429 receiving_rate_limited flows again immediately (system callers only). Policy is untouched.",
+        "description": "Clears the rolling hourly and daily inbound receive counters for an account, every shard included, so mail deferred with 429 receiving_rate_limited flows again immediately (system callers only). Policy is untouched.",
         "operationId": "post_AccountReceiveUsageReset",
         "parameters": [
           {
@@ -28969,7 +29054,7 @@
     },
     "/api/v1/domains/{domain}/forward-usage": {
       "get": {
-        "description": "Returns outbound email forwarding rate limit consumption (for group expansions and redirects) over the rolling 24-hour window for a domain. For an SRS bounce-return domain the isolated bounce-return budget is reported separately as `srsBounce`.",
+        "description": "Returns outbound email forwarding rate limit consumption (for group expansions and redirects) for a domain: the rolling 24-hour window and the past 60 minutes (`messagesHour` and `recipientsHour` against the owner's hourly limit, `msgsPerHour`). For an SRS bounce-return domain the isolated bounce-return budget is reported separately as `srsBounce`.",
         "operationId": "get_DomainForwardUsageGet",
         "parameters": [
           {
@@ -28994,6 +29079,21 @@
                     },
                     {
                       "properties": {
+                        "burstWindowSeconds": {
+                          "description": "Duration of the rolling forwarding window in seconds (3600)",
+                          "format": "int64",
+                          "type": "integer"
+                        },
+                        "messagesHour": {
+                          "description": "Distinct messages forwarded in the preceding 60 minutes",
+                          "format": "int64",
+                          "type": "integer"
+                        },
+                        "recipientsHour": {
+                          "description": "Forward recipients in the preceding 60 minutes",
+                          "format": "int64",
+                          "type": "integer"
+                        },
                         "srsBounce": {
                           "description": "The SRS bounce-return channel's own budget — present only when the domain carries the srs flag. Isolated from the forwarding budget above, because SRS-shaped mail is an unauthenticated trigger and must not be able to spend a tenant channel's allowance.",
                           "properties": {
@@ -51680,7 +51780,7 @@
                 }
               }
             },
-            "description": "temporary_failure — retry with the same delivery ID. Also the answer when the destination mailbox's receive policy could not be established (its store could not confirm whether a receive hold is set): nothing was stored, and the retry decides. And when a forward's verified-recipient policy or verdict could not be established, including an outage fallback whose old flag cannot settle an unverified target: before staging for a route, so nothing was stored; after storing for a forward TAP's copy, whose retry is answered as a duplicate and owes the copy again.",
+            "description": "temporary_failure — retry with the same delivery ID. When the forwarding budget is exhausted, a large group may need another attempt to finish checking its destinations. Its receive allowance is charged only after that check completes. Also the answer when the destination mailbox's receive policy could not be established (its store could not confirm whether a receive hold is set): nothing was stored, and the retry decides. And when a forward's verified-recipient policy or verdict could not be established, including an outage fallback whose old flag cannot settle an unverified target: before staging for a route, so nothing was stored; after storing for a forward TAP's copy, whose retry is answered as a duplicate and owes the copy again.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before retrying, when the wait is known",
