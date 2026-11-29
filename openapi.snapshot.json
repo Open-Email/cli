@@ -21,7 +21,7 @@
             ]
           },
           "billingTier": {
-            "description": "What the billing tool sold this account (system-written, PUT /accounts/:accountId/billing-tier). Not a limit: Pro's numbers are stamped only once the account is also vetted (`plan` = `trusted`); an unvetted Pro account keeps the `untrusted` numbers until an operator vets it",
+            "description": "What the billing tool sold this account (system-written, PUT /accounts/:accountId/billing-tier). Not a limit: Pro's numbers are stamped only once the account also has production access (`plan` = `trusted`); a Pro account in the sandbox keeps the `untrusted` numbers until an operator grants it production access",
             "enum": [
               "free",
               "pro"
@@ -289,7 +289,7 @@
             ]
           },
           "verifiedRecipientsOnly": {
-            "description": "True while the account may send only to its VERIFIED RECIPIENTS (GET /accounts/:accountId/verified-recipients): addresses on its own domains, and outside addresses whose owners confirmed them. An immediate send to any other outside recipient answers 207, with that recipient alone `failed` (recipient_not_verified) and the rest of the send going on; a send scheduled with `sendAt` answers 400 recipient_not_verified, naming the first such `address`. Stamped by the vetting label (`untrusted` on, `trusted` off; system-written, POST /accounts/:accountId/plan); false for an account never vetted either way",
+            "description": "True while the account may send only to its VERIFIED RECIPIENTS (GET /accounts/:accountId/verified-recipients): addresses on its own domains, and outside addresses whose owners confirmed them. An immediate send to any other outside recipient answers 207, with that recipient alone `failed` (recipient_not_verified) and the rest of the send going on; a send scheduled with `sendAt` answers 400 recipient_not_verified, naming the first such `address`. Stamped by the plan label (on in the sandbox, `untrusted`; off with production access, `trusted`; system-written, POST /accounts/:accountId/plan); false for an account never stamped either way",
             "type": "boolean"
           }
         },
@@ -371,7 +371,7 @@
             "type": "string"
           },
           "plan": {
-            "description": "The account's vetting label, which this write never changes",
+            "description": "The account's plan label (`untrusted` in the sandbox, `trusted` with production access), which this write never changes",
             "type": [
               "string",
               "null"
@@ -393,7 +393,7 @@
             "type": "string"
           },
           "released": {
-            "description": "True when the account now holds the Pro release (`plan` = `trusted` and tier `pro`): Pro's numbers are stamped. An unvetted Pro account is false until an operator vets it",
+            "description": "True when the account now holds the Pro release (`plan` = `trusted` and tier `pro`): Pro's numbers are stamped. A Pro account in the sandbox is false until an operator grants it production access",
             "type": "boolean"
           }
         },
@@ -500,7 +500,7 @@
       "AccountLimitInForce": {
         "properties": {
           "agreed": {
-            "description": "True if this number is the account's AGREED LIMIT: an operator set it on this account with PATCH /accounts/:accountId, and no plan stamp (vet, revoke, billing-tier change) replaces it. An agreement of the platform default (value null) is an agreement too. While the account is unvetted, the stamped value is the stricter of the agreement and the unvetted number, so `value` can be lower than what was agreed",
+            "description": "True if this number is the account's AGREED LIMIT: an operator set it on this account with PATCH /accounts/:accountId, and no plan stamp (production access granted or revoked, a billing-tier change) replaces it. An agreement of the platform default (value null) is an agreement too. While the account is in the sandbox, the stamped value is the stricter of the agreement and the sandbox's number, so `value` can be lower than what was agreed",
             "type": "boolean"
           },
           "enforcement": {
@@ -544,7 +544,7 @@
             "type": "string"
           },
           "billingTier": {
-            "description": "What the billing tool sold this account. Not a limit: Pro's numbers are stamped only once the account is also vetted (`plan` = `trusted`)",
+            "description": "What the billing tool sold this account. Not a limit: Pro's numbers are stamped only once the account also has production access (`plan` = `trusted`)",
             "enum": [
               "free",
               "pro"
@@ -640,7 +640,7 @@
             "type": "object"
           },
           "plan": {
-            "description": "The account's vetting label (`untrusted`, `trusted`, or a tooling tier's name; null = no plan recorded). Display only: the limits below describe the resolved thresholds and their enforcement state",
+            "description": "The account's plan label (`untrusted` in the sandbox, `trusted` with production access, or a tooling tier's name; null = no plan recorded). Display only: the limits below describe the resolved thresholds and their enforcement state",
             "type": [
               "string",
               "null"
@@ -670,7 +670,7 @@
             ]
           },
           "appliedBy": {
-            "description": "The id of the API key that applied the current label — with per-operator keys, the operator who vetted the account (null with the label)",
+            "description": "The id of the API key that applied the current label — with per-operator keys, the operator who granted or revoked the account's production access (null with the label)",
             "type": [
               "string",
               "null"
@@ -684,7 +684,7 @@
                 "null"
               ]
             },
-            "description": "The account's AGREED LIMITS: every plan number an operator set on this account with PATCH /accounts/:accountId, keyed by its PATCH field name, in the platform's spelling (null = the platform default, 0 = unlimited). Every stamp (a vet, a revoke, a billing-tier change) lays these over its preset, so none of them loses an agreement; while the label is `untrusted` each limit is the stricter of untrusted's number and the agreement. Empty when there are none. Forget one with PATCH `clearLimitOverrides`",
+            "description": "The account's AGREED LIMITS: every plan number an operator set on this account with PATCH /accounts/:accountId, keyed by its PATCH field name, in the platform's spelling (null = the platform default, 0 = unlimited). Every stamp (production access granted or revoked, a billing-tier change) lays these over its preset, so none of them loses an agreement; while the label is `untrusted` (the sandbox) each limit is the stricter of the sandbox's number and the agreement. Empty when there are none. Forget one with PATCH `clearLimitOverrides`",
             "type": "object"
           },
           "plan": {
@@ -745,7 +745,7 @@
             "type": "string"
           },
           "preset": {
-            "description": "The definition the stamped numbers are: the caller's plan name for caller content; for a by-name vet, the vetting preset composed with the account's billing tier (`untrusted`, `trusted`, or `pro` when `trusted` is applied to a Pro account)",
+            "description": "The definition the stamped numbers are: the caller's plan name for caller content; for a preset applied by name, that preset composed with the account's billing tier (`untrusted` for the sandbox, `trusted` for production access, or `pro` when `trusted` is applied to a Pro account)",
             "type": "string"
           },
           "presetHash": {
@@ -14508,7 +14508,7 @@
             "type": "string"
           },
           "error": {
-            "description": "Error reason code if status is failed (e.g. 'over_quota', 'receiving_disabled'). 'sending_paused' and 'sending_disabled' mean a hold on the sender (mailbox, domain or account) landed while the request was running: recipients already handled keep their status and the rest are refused. 'sending_paused' is temporary: retry with the same X-Delivery-Id once the hold lifts. 'sending_disabled' is permanent. 'recipient_not_verified' is permanent for this recipient alone: the account is not yet vetted, so it may send only to its verified recipients (its own domains, and outside addresses whose owners confirmed them), and this one is neither; or the recipient is a hosted address that forwards for an account not yet vetted, to a target that is not one of that account's verified recipients.",
+            "description": "Error reason code if status is failed (e.g. 'over_quota', 'receiving_disabled'). 'sending_paused' and 'sending_disabled' mean a hold on the sender (mailbox, domain or account) landed while the request was running: recipients already handled keep their status and the rest are refused. 'sending_paused' is temporary: retry with the same X-Delivery-Id once the hold lifts. 'sending_disabled' is permanent. 'recipient_not_verified' is permanent for this recipient alone: the account is in the sandbox, so it may send only to its verified recipients (its own domains, and outside addresses whose owners confirmed them), and this one is neither; or the recipient is a hosted address that forwards for an account in the sandbox, to a target that is not one of that account's verified recipients.",
             "type": "string"
           },
           "list": {
@@ -18453,12 +18453,12 @@
             }
           },
           {
-            "description": "Only accounts on this plan label — 'untrusted' is the vetting queue. The word 'none' selects accounts with NO label recorded (the fleet that predates plans). Omitted = every plan",
+            "description": "Only accounts on this plan label — 'untrusted' lists the accounts in the sandbox. The word 'none' selects accounts with NO label recorded (the fleet that predates plans). Omitted = every plan",
             "in": "query",
             "name": "plan",
             "required": false,
             "schema": {
-              "description": "Only accounts on this plan label — 'untrusted' is the vetting queue. The word 'none' selects accounts with NO label recorded (the fleet that predates plans). Omitted = every plan",
+              "description": "Only accounts on this plan label — 'untrusted' lists the accounts in the sandbox. The word 'none' selects accounts with NO label recorded (the fleet that predates plans). Omitted = every plan",
               "maxLength": 64,
               "minLength": 1,
               "type": "string"
@@ -18632,7 +18632,7 @@
         ]
       },
       "patch": {
-        "description": "Updates tenant limits, mailbox quotas, vanity hostname permissions, and emergency send pause/disable controls (system callers only). Every limit this writes (each plan number: the send, receive, storage, mailbox, template, create and forwarding fields) binds at once and is recorded as the account's AGREED LIMIT, listed as `limitOverrides` on GET /accounts/:accountId/plan: every later stamp (a vet, a revoke, a billing-tier change) lays it back over its preset instead of losing it, held to the stricter of untrusted's number and the agreement while the account is `untrusted`. On an `untrusted` account a limit may be cut but not raised above the unvetted preset: such a PATCH is refused 409 account_not_vetted. `clearLimitOverrides` forgets agreements.",
+        "description": "Updates tenant limits, mailbox quotas, vanity hostname permissions, and emergency send pause/disable controls (system callers only). Every limit this writes (each plan number: the send, receive, storage, mailbox, template, create and forwarding fields) binds at once and is recorded as the account's AGREED LIMIT, listed as `limitOverrides` on GET /accounts/:accountId/plan: every later stamp (production access granted or revoked, a billing-tier change) lays it back over its preset instead of losing it, held to the stricter of the sandbox's number and the agreement while the account is in the sandbox (`untrusted`). On an account in the sandbox a limit may be cut but not raised above the sandbox's preset: such a PATCH is refused 409 account_not_vetted. `clearLimitOverrides` forgets agreements.",
         "operationId": "patch_AccountPatch",
         "parameters": [
           {
@@ -18982,7 +18982,7 @@
                 }
               }
             },
-            "description": "account_deleted — the account is inside its deletion window or purged; restore it first; or semantic_mailboxes_opted_in — `semantic: false` while `optedIn` mailboxes are opted in: paid with vectors does not become free; the tenant opts out (which deletes the embeddings) or the account is deleted (which wipes them); or account_not_vetted — the account's label is `untrusted` and the PATCH would set a limit looser than the unvetted preset allows: nothing is written, `limits` names each refused field with the unvetted ceiling (null = the platform default), and `message` says so. Cuts, equal values and clears are accepted; vet the account to raise it"
+            "description": "account_deleted — the account is inside its deletion window or purged; restore it first; or semantic_mailboxes_opted_in — `semantic: false` while `optedIn` mailboxes are opted in: paid with vectors does not become free; the tenant opts out (which deletes the embeddings) or the account is deleted (which wipes them); or account_not_vetted — the account is in the sandbox (label `untrusted`) and the PATCH would set a limit looser than the sandbox's preset allows: nothing is written, `limits` names each refused field with the sandbox's ceiling (null = the platform default), and `message` says so. Cuts, equal values and clears are accepted; grant the account production access to raise it"
           },
           "413": {
             "content": {
@@ -19159,7 +19159,7 @@
     },
     "/api/v1/accounts/{accountId}/plan": {
       "post": {
-        "description": "Stamps the preset's limit columns onto the account in one statement and records the plan label, plus who applied it and when. Enforcement reads the stamped numbers (never the label), so the change binds on the next submission or admission. EVERY numeric key follows the platform's spelling: null = the platform default, 0 = UNLIMITED — a preset author who means 'none' must write null, never 0. The audit trail records the preset name, its content hash (sha256 of the canonical `{plan, limits}` of the DEFINITION — for caller content every key present, sorted, omitted numbers as null and each gate as false, so the name is part of the identity) and the prior values. Drift between accounts and a plan's current definition is a query over that trail, which must ALSO consider any later `account.update` row that touched a plan column: a per-field PATCH after the plan is a deliberate exception and leaves the label in place. Content is the caller's for the tiers tooling owns; omit `limits` to apply one of core's own presets by name — the vetting axis, `untrusted` (what every signup starts on) and `trusted` (lifted by an operator after looking) — and a name core does not define is refused 400 unknown_plan. Applying a vetting preset by name stamps only the columns core's table defines (every number and `verifiedRecipientsOnly`, no feature gate) and leaves every other plan column exactly as the account has it: `vanityHosts` is a billing feature an operator opens with PATCH, not a trust verdict, so re-vetting or revoking never closes a gate that was opened. `verifiedRecipientsOnly` IS the trust verdict: `untrusted` stamps it on (the account may send only to its verified recipients, every other outside recipient refused recipient_not_verified) and `trusted` stamps it off. Caller content stamps every column, both gates included. When its label is `untrusted`, the complete resulting stamp must fit core's untrusted ceilings; a looser number, including an omitted number resolving to a looser platform default, or `verifiedRecipientsOnly` off or omitted, refuses the whole write with 409 account_not_vetted. Every stamp then lays the account's AGREED LIMITS over the preset: the numbers an operator set on this account with PATCH /accounts/:accountId (listed as `limitOverrides` on GET /accounts/:accountId/plan), so neither a re-vet, a revoke nor a tooling tier loses them. While the label is `untrusted` each is held to the stricter of untrusted's number and the agreement, so a raise waits for the next vet and a cut survives the revoke. The hash still names the definition, never the agreements.",
+        "description": "Stamps the preset's limit columns onto the account in one statement and records the plan label, plus who applied it and when. Enforcement reads the stamped numbers (never the label), so the change binds on the next submission or admission. EVERY numeric key follows the platform's spelling: null = the platform default, 0 = UNLIMITED — a preset author who means 'none' must write null, never 0. The audit trail records the preset name, its content hash (sha256 of the canonical `{plan, limits}` of the DEFINITION — for caller content every key present, sorted, omitted numbers as null and each gate as false, so the name is part of the identity) and the prior values. Drift between accounts and a plan's current definition is a query over that trail, which must ALSO consider any later `account.update` row that touched a plan column: a per-field PATCH after the plan is a deliberate exception and leaves the label in place. Content is the caller's for the tiers tooling owns; omit `limits` to apply one of core's own presets by name — `untrusted`, the sandbox every signup starts in, and `trusted`, production access, granted by an operator after looking — and a name core does not define is refused 400 unknown_plan. Applying one of these two presets by name stamps only the columns core's table defines (every number and `verifiedRecipientsOnly`, no feature gate) and leaves every other plan column exactly as the account has it: `vanityHosts` is a billing feature an operator opens with PATCH, not part of production access, so granting or revoking production access never closes a gate that was opened. `verifiedRecipientsOnly` IS the sandbox's own rule: `untrusted` stamps it on (the account may send only to its verified recipients, every other outside recipient refused recipient_not_verified) and `trusted` stamps it off. Caller content stamps every column, both gates included. When its label is `untrusted`, the complete resulting stamp must fit the sandbox's ceilings; a looser number, including an omitted number resolving to a looser platform default, or `verifiedRecipientsOnly` off or omitted, refuses the whole write with 409 account_not_vetted. Every stamp then lays the account's AGREED LIMITS over the preset: the numbers an operator set on this account with PATCH /accounts/:accountId (listed as `limitOverrides` on GET /accounts/:accountId/plan), so neither granting nor revoking production access, nor a tooling tier, loses them. While the label is `untrusted` each is held to the stricter of the sandbox's number and the agreement, so a raise waits for production access and a cut survives a return to the sandbox. The hash still names the definition, never the agreements.",
         "operationId": "post_AccountPlanApply",
         "parameters": [
           {
@@ -19413,7 +19413,7 @@
                 }
               }
             },
-            "description": "account_deleted — the account is inside its deletion window; restore it first; or account_not_vetted — caller content under the untrusted label would stamp a looser limit than core allows (including omitted numbers resolved as platform defaults, and `verifiedRecipientsOnly` off or omitted): nothing is written, limits names the refused fields and message explains the refusal"
+            "description": "account_deleted — the account is inside its deletion window; restore it first; or account_not_vetted — caller content under the `untrusted` label (the sandbox) would stamp a looser limit than core allows (including omitted numbers resolved as platform defaults, and `verifiedRecipientsOnly` off or omitted): nothing is written, limits names the refused fields and message explains the refusal"
           },
           "413": {
             "content": {
@@ -19451,7 +19451,7 @@
         "x-max-json-body-bytes": 1048576
       },
       "get": {
-        "description": "The plan label on the account and who applied it and when (the calling key's id at the time — with per-operator keys, the operator who vetted the account). The vetting record the operator panel shows per account. Operator-only: a tenant's own account read carries the label but neither the author nor the instant. The stamped numbers are on GET /accounts/:accountId.",
+        "description": "The plan label on the account and who applied it and when (the calling key's id at the time — with per-operator keys, the operator who granted or revoked the account's production access): the record the operator panel shows per account. Operator-only: a tenant's own account read carries the label but neither the author nor the instant. The stamped numbers are on GET /accounts/:accountId.",
         "operationId": "get_AccountPlanGet",
         "parameters": [
           {
@@ -19533,7 +19533,7 @@
     },
     "/api/v1/accounts/{accountId}/billing-tier": {
       "put": {
-        "description": "Records the tier the billing tool sold the account (`free` or `pro`). Not a limit: the plan columns are stamped from the tier TOGETHER with the vetting label, so a Pro tier lifts nothing on an `untrusted` account until an operator vets it (POST /accounts/:accountId/plan `trusted`, which then stamps the `pro` preset). On a `trusted` account the write itself moves it into or out of the Pro release: `pro` stamps the `pro` preset (Pro's published hourly/daily allowances, uncapped storage, unlimited mailbox holdings by default, the vanity-host gate open) and `free` stamps `trusted` with the gate closed. The vetting label and its record are never changed. The account's agreed limits (numbers an operator set with PATCH /accounts/:accountId) are laid over whichever preset this stamps. Writing the tier the account already holds is a no-op answered 200.",
+        "description": "Records the tier the billing tool sold the account (`free` or `pro`). Not a limit: the plan columns are stamped from the tier TOGETHER with the plan label, so a Pro tier lifts nothing on an account in the sandbox (`untrusted`) until an operator grants it production access (POST /accounts/:accountId/plan `trusted`, which then stamps the `pro` preset). On a `trusted` account the write itself moves it into or out of the Pro release: `pro` stamps the `pro` preset (Pro's published hourly/daily allowances, uncapped storage, unlimited mailbox holdings by default, the vanity-host gate open) and `free` stamps `trusted` with the gate closed. The plan label and its record are never changed. The account's agreed limits (numbers an operator set with PATCH /accounts/:accountId) are laid over whichever preset this stamps. Writing the tier the account already holds is a no-op answered 200.",
         "operationId": "put_AccountBillingTierSet",
         "parameters": [
           {
@@ -20111,7 +20111,7 @@
     },
     "/api/v1/accounts/{accountId}/limits": {
       "get": {
-        "description": "Returns every plan limit of the account with its resolved threshold (the account's own number, or the platform default it follows), enforcement state, stored value, and whether the number is an operator-agreed limit; plus the vetting label and billing tier. `enforcement` is enforced, log_only (shadow mode: measured without refusing), or off (`limit` null). Shadow mode preserves the numeric threshold. This describes configured behavior, not transient ledger health or other refusal checks. The mailbox ceiling and the mailbox, address and domain creation limits bound the account's own key; an operator's system key is not held to them. Current usage is on send-usage, receive-usage and storage-usage.",
+        "description": "Returns every plan limit of the account with its resolved threshold (the account's own number, or the platform default it follows), enforcement state, stored value, and whether the number is an operator-agreed limit; plus the plan label and billing tier. `enforcement` is enforced, log_only (shadow mode: measured without refusing), or off (`limit` null). Shadow mode preserves the numeric threshold. This describes configured behavior, not transient ledger health or other refusal checks. The mailbox ceiling and the mailbox, address and domain creation limits bound the account's own key; an operator's system key is not held to them. Current usage is on send-usage, receive-usage and storage-usage.",
         "operationId": "get_AccountLimitsGet",
         "parameters": [
           {
@@ -49720,7 +49720,7 @@
                 }
               }
             },
-            "description": "slot_with_content (a slot beside a subject, text or html) or slot_values_invalid (the slot will not render with the values given), validation_failed, no_recipients, too_many_recipients (more distinct recipients than the request's own bound of 100, which `limit` names; a plan's lower number is the 403 of the same name), auto_submitted_conflict (autoSubmitted alongside a free-form Auto-Submitted header), a refused build (header_newline, reserved_header, invalid_address, invalid_base64, …), a bad attachment reference (unknown_message / unknown_part / part_unresolvable, each carrying the offending `index`), or a refused schedule: send_at_too_far, send_at_requires_save, recipient_not_permitted, recipient_not_verified (the account is not yet vetted and may send only to its verified recipients; carries the first `address` that is not one)"
+            "description": "slot_with_content (a slot beside a subject, text or html) or slot_values_invalid (the slot will not render with the values given), validation_failed, no_recipients, too_many_recipients (more distinct recipients than the request's own bound of 100, which `limit` names; a plan's lower number is the 403 of the same name), auto_submitted_conflict (autoSubmitted alongside a free-form Auto-Submitted header), a refused build (header_newline, reserved_header, invalid_address, invalid_base64, …), a bad attachment reference (unknown_message / unknown_part / part_unresolvable, each carrying the offending `index`), or a refused schedule: send_at_too_far, send_at_requires_save, recipient_not_permitted, recipient_not_verified (the account is in the sandbox and may send only to its verified recipients; carries the first `address` that is not one)"
           },
           "401": {
             "content": {
@@ -51250,7 +51250,7 @@
                 }
               }
             },
-            "description": "SIX codes, split by the error CODE — the MTA must never map this status alone. receiving_disabled: the address resolves but its domain is not accepting, or the destination mailbox's receive hold is `disabled` (then `policyScope: \"mailbox\"`) — a recipient verdict, reject permanently (550); the mailbox-scope one is never cached, since its owner can clear it. recipient_not_verified, TWO meanings by mode, both permanent (550) and never cached, since vetting the account or the owner confirming lifts them. By default: the address forwards (a remote route, a pattern or catch-all whose destination is remote, or an alias pattern) for an account that is not yet vetted, to a target that is not one of its verified recipients (an address on its own domains, or one whose owner confirmed it; another customer's address is not) — a recipient verdict; /deliver/inbound refuses the same recipient with the same code at DATA. With `submission=true`: the SENDING account is not yet vetted, so it may send only to its verified recipients, and this recipient is neither; the body carries `source: \"verified_recipients\"`, the same code and source /deliver/outbound answers at DATA, for this recipient alone (550 5.7.1), and the verdict depends on `from`. sender_blocked: an address list refuses this MAIL FROM for this recipient — also 550, but note the verdict depends on `from`, so it must NOT be cached under the recipient key alone. recipient_not_permitted (`submission=true` only): one of the SENDER's own policies excludes this recipient, the identity's or credential's recipient allowlist or the sender's outbound address lists; `source` says which (`permitted_recipients` | `address_list`), and an address list also names the deciding `list` and `pattern`. Permanent: 550 5.7.1 for this recipient alone, the same code /deliver/outbound answers at DATA; it depends on `from`, so it may not be cached under the recipient alone. too_many_recipients (`submission=true` with `recipients` only, `reason: \"rcpts_per_message\"`): the SENDING account's plan allows `limit` recipients a message, and this one would be past it. Answer 452 4.5.3 for this recipient (RFC 5321 §4.5.3.1.10), so the client sends it, and any after it, in another transaction; it depends on `from` and on the count, so it is never cached. insufficient_scope: this caller may not check at all (mailbox principals never can; with `submission=true`, neither can a system key that must name `X-Acting-Credential` and did not, nor one that sent `X-Acting-Credential` without its `X-Acting-Identity` companion) — a fault in the CALLER's configuration, not a fact about the recipient, so it must DEFER (451). A 550 here rejects every message the server sees, on a mistake an operator can fix in a minute."
+            "description": "SIX codes, split by the error CODE — the MTA must never map this status alone. receiving_disabled: the address resolves but its domain is not accepting, or the destination mailbox's receive hold is `disabled` (then `policyScope: \"mailbox\"`) — a recipient verdict, reject permanently (550); the mailbox-scope one is never cached, since its owner can clear it. recipient_not_verified, TWO meanings by mode, both permanent (550) and never cached, since production access for the account or the owner confirming lifts them. By default: the address forwards (a remote route, a pattern or catch-all whose destination is remote, or an alias pattern) for an account in the sandbox, to a target that is not one of its verified recipients (an address on its own domains, or one whose owner confirmed it; another customer's address is not) — a recipient verdict; /deliver/inbound refuses the same recipient with the same code at DATA. With `submission=true`: the SENDING account is in the sandbox, so it may send only to its verified recipients, and this recipient is neither; the body carries `source: \"verified_recipients\"`, the same code and source /deliver/outbound answers at DATA, for this recipient alone (550 5.7.1), and the verdict depends on `from`. sender_blocked: an address list refuses this MAIL FROM for this recipient — also 550, but note the verdict depends on `from`, so it must NOT be cached under the recipient key alone. recipient_not_permitted (`submission=true` only): one of the SENDER's own policies excludes this recipient, the identity's or credential's recipient allowlist or the sender's outbound address lists; `source` says which (`permitted_recipients` | `address_list`), and an address list also names the deciding `list` and `pattern`. Permanent: 550 5.7.1 for this recipient alone, the same code /deliver/outbound answers at DATA; it depends on `from`, so it may not be cached under the recipient alone. too_many_recipients (`submission=true` with `recipients` only, `reason: \"rcpts_per_message\"`): the SENDING account's plan allows `limit` recipients a message, and this one would be past it. Answer 452 4.5.3 for this recipient (RFC 5321 §4.5.3.1.10), so the client sends it, and any after it, in another transaction; it depends on `from` and on the count, so it is never cached. insufficient_scope: this caller may not check at all (mailbox principals never can; with `submission=true`, neither can a system key that must name `X-Acting-Credential` and did not, nor one that sent `X-Acting-Credential` without its `X-Acting-Identity` companion) — a fault in the CALLER's configuration, not a fact about the recipient, so it must DEFER (451). A 550 here rejects every message the server sees, on a mistake an operator can fix in a minute."
           },
           "404": {
             "content": {
@@ -51470,7 +51470,7 @@
                 }
               }
             },
-            "description": "Permanent submission refusals, which the MTA answers with an in-session 550 and never retries: sender_not_owned (one indistinguishable reply for EVERY not-yours case — an anti-enumeration collapse, so the caller learns nothing about which addresses exist), sender_not_local, sending_disabled (ONE code across three scopes — this mailbox's own freeze, its domain's, or its account's; same code, same permanence, so an operator debugging a refusal checks all three), from_not_owned, from_sending_disabled (the RFC 5322 From is not the sender's to use), mailbox_gone (the sending mailbox was deleted mid-submission), recipient_not_permitted (one of the sender's own policies excludes this recipient: the outbound recipient allowlist — the identity's, or the credential's own — or the sender's outbound address lists, which a `block *@*` makes \"send to nobody but\"; the body's `source` says which, and for a list names the deciding `list` and `pattern`), recipient_not_verified (the sending account is not yet vetted, so it may send only to its verified recipients: addresses on its own domains, and outside addresses whose owners confirmed them; this recipient is neither, `source: \"verified_recipients\"`; vetting the account or the owner confirming lifts it. The same code when the recipient is a hosted address that forwards — a remote route, a pattern or catch-all whose destination is remote, or an alias pattern — for an account not yet vetted, to a target that is not one of THAT account's verified recipients: the forward's owner is judged, never the sender), sender_blocked (a LOCAL recipient's inbound address lists refuse this sender; permanent, and the recipient's list is not named), credential_scope (the credential in play — the bearer's, or the one X-Acting-Credential names — is scoped below `send`; permanent for that credential, carrying `scope` and `required`), receiving_disabled (a local recipient is not accepting mail: its domain, or the recipient mailbox's receive hold is `disabled`, then with `policyScope: \"mailbox\"`, never to be cached or gossiped), posting_denied (a members-only group refused this poster), too_many_recipients (the submission's own recipient count exceeds the sender's recipient cap — an empty window would refuse it too, so unlike the 429 rate_limited this can never clear and must bounce). **Key on the CODE, never on 403 alone**: two classes of 403 are NOT permanent and must DEFER (451). insufficient_scope / system_credentials_required say the caller's own bearer may not submit here — an operator fault, and a 550 would reject every message the server handles. account_deleted says the CALLING account is inside its deletion window, which a restore reverses, so the backlog must be held rather than bounced."
+            "description": "Permanent submission refusals, which the MTA answers with an in-session 550 and never retries: sender_not_owned (one indistinguishable reply for EVERY not-yours case — an anti-enumeration collapse, so the caller learns nothing about which addresses exist), sender_not_local, sending_disabled (ONE code across three scopes — this mailbox's own freeze, its domain's, or its account's; same code, same permanence, so an operator debugging a refusal checks all three), from_not_owned, from_sending_disabled (the RFC 5322 From is not the sender's to use), mailbox_gone (the sending mailbox was deleted mid-submission), recipient_not_permitted (one of the sender's own policies excludes this recipient: the outbound recipient allowlist — the identity's, or the credential's own — or the sender's outbound address lists, which a `block *@*` makes \"send to nobody but\"; the body's `source` says which, and for a list names the deciding `list` and `pattern`), recipient_not_verified (the sending account is in the sandbox, so it may send only to its verified recipients: addresses on its own domains, and outside addresses whose owners confirmed them; this recipient is neither, `source: \"verified_recipients\"`; production access for the account or the owner confirming lifts it. The same code when the recipient is a hosted address that forwards — a remote route, a pattern or catch-all whose destination is remote, or an alias pattern — for an account in the sandbox, to a target that is not one of THAT account's verified recipients: the forward's owner is judged, never the sender), sender_blocked (a LOCAL recipient's inbound address lists refuse this sender; permanent, and the recipient's list is not named), credential_scope (the credential in play — the bearer's, or the one X-Acting-Credential names — is scoped below `send`; permanent for that credential, carrying `scope` and `required`), receiving_disabled (a local recipient is not accepting mail: its domain, or the recipient mailbox's receive hold is `disabled`, then with `policyScope: \"mailbox\"`, never to be cached or gossiped), posting_denied (a members-only group refused this poster), too_many_recipients (the submission's own recipient count exceeds the sender's recipient cap — an empty window would refuse it too, so unlike the 429 rate_limited this can never clear and must bounce). **Key on the CODE, never on 403 alone**: two classes of 403 are NOT permanent and must DEFER (451). insufficient_scope / system_credentials_required say the caller's own bearer may not submit here — an operator fault, and a 550 would reject every message the server handles. account_deleted says the CALLING account is inside its deletion window, which a restore reverses, so the backlog must be held rather than bounced."
           },
           "404": {
             "content": {
@@ -51712,7 +51712,7 @@
                 }
               }
             },
-            "description": "Permanent per-message refusals, which the MTA answers with an in-session 550: receiving_disabled (the recipient's domain is not accepting mail, or the destination mailbox's receive hold is `disabled`: then the body carries `policyScope: \"mailbox\"`, never to be cached or gossiped), sender_blocked (an inbound address list refused this sender), posting_denied (a members-only group refused a poster who is not an authenticated member), recipient_not_verified (the address forwards — a remote route, a pattern or catch-all whose destination is remote, or an alias pattern — for an account that is not yet vetted, to a target that is not one of its verified recipients: an address on its own domains, or one whose owner confirmed it, another customer's address included; nothing is stored or relayed, and vetting the account or the owner confirming lifts it; GET /deliver/check refuses the same recipient with the same code at RCPT). **Key on the CODE, never on 403 alone**: two classes of 403 are NOT permanent and must DEFER (451). insufficient_scope / system_credentials_required say the caller's own bearer may not deliver here — a deployment fault rather than a fact about the message, and a 550 would hard-bounce every message the server sees. account_deleted says the CALLING account is inside its deletion window, which a restore reverses. Note sender_blocked depends on the ENVELOPE SENDER as well as the recipient, so it must never be cached under a recipient key alone."
+            "description": "Permanent per-message refusals, which the MTA answers with an in-session 550: receiving_disabled (the recipient's domain is not accepting mail, or the destination mailbox's receive hold is `disabled`: then the body carries `policyScope: \"mailbox\"`, never to be cached or gossiped), sender_blocked (an inbound address list refused this sender), posting_denied (a members-only group refused a poster who is not an authenticated member), recipient_not_verified (the address forwards — a remote route, a pattern or catch-all whose destination is remote, or an alias pattern — for an account in the sandbox, to a target that is not one of its verified recipients: an address on its own domains, or one whose owner confirmed it, another customer's address included; nothing is stored or relayed, and production access for the account or the owner confirming lifts it; GET /deliver/check refuses the same recipient with the same code at RCPT). **Key on the CODE, never on 403 alone**: two classes of 403 are NOT permanent and must DEFER (451). insufficient_scope / system_credentials_required say the caller's own bearer may not deliver here — a deployment fault rather than a fact about the message, and a 550 would hard-bounce every message the server sees. account_deleted says the CALLING account is inside its deletion window, which a restore reverses. Note sender_blocked depends on the ENVELOPE SENDER as well as the recipient, so it must never be cached under a recipient key alone."
           },
           "404": {
             "content": {
