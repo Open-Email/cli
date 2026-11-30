@@ -50,7 +50,7 @@
             ]
           },
           "forwardMsgsPerDay": {
-            "description": "Inbound-driven egress per rolling day — mail leaving because a route was configured, with no local sender to charge (null = platform default, 0 = unlimited). Ledger is per DOMAIN, so N domains get N x this; never spends the send allowance",
+            "description": "Inbound-driven egress per rolling day — mail leaving because a route was configured, with no local sender to charge (null = platform default, 0 = unlimited). Counted per ACCOUNT, in one ledger every domain of the account spends; never spends the send allowance",
             "format": "int64",
             "type": [
               "integer",
@@ -58,7 +58,7 @@
             ]
           },
           "forwardMsgsPerHour": {
-            "description": "Inbound-driven egress per rolling hour, over the same per-DOMAIN ledger as forwardMsgsPerDay, so N domains get N x this (null = no hourly limit: it has no platform default; 0 = unlimited). Binds only while the platform's daily forwarding limit is switched on",
+            "description": "Inbound-driven egress per rolling hour, over the same per-ACCOUNT ledger as forwardMsgsPerDay, which every domain of the account spends (null = no hourly limit: it has no platform default; 0 = unlimited). Binds only while the platform's daily forwarding limit is switched on",
             "format": "int64",
             "type": [
               "integer",
@@ -552,7 +552,7 @@
             "type": "string"
           },
           "limits": {
-            "description": "Every plan limit, keyed by its field name on GET and PATCH /accounts/:accountId, which describe what each bounds. Each NULL value follows the platform's default for that limit; for mailboxSend* (the default for a mailbox with no override of its own, which comes first) that is the platform's per-mailbox send default, and for send* its account send default. maxMailboxes: no API stores 0 for it (positive or null); a row holding 0 anyway is a ceiling of zero, reported as limit 0, enforced, not as unlimited. mailboxCreatesPerDay, addressCreatesPerDay, domainCreatesPerDay and forwardMsgsPerDay: the platform default is also the limit's on switch, so with none set the limit is off. maxMailTemplates: a blank platform default is the built-in 50, so its limit is null only when unlimited. sendRcptsPerMessage has no platform default: its NULL is no bound. recvMsgsPerHour and forwardMsgsPerHour have none either: their NULL is no hourly limit, and forwardMsgsPerDay's switch is forwardMsgsPerHour's too. forwardMsgsPerDay and forwardMsgsPerHour are counted per domain: N domains get N x each",
+            "description": "Every plan limit, keyed by its field name on GET and PATCH /accounts/:accountId, which describe what each bounds. Each NULL value follows the platform's default for that limit; for mailboxSend* (the default for a mailbox with no override of its own, which comes first) that is the platform's per-mailbox send default, and for send* its account send default. maxMailboxes: no API stores 0 for it (positive or null); a row holding 0 anyway is a ceiling of zero, reported as limit 0, enforced, not as unlimited. mailboxCreatesPerDay, addressCreatesPerDay, domainCreatesPerDay and forwardMsgsPerDay: the platform default is also the limit's on switch, so with none set the limit is off. maxMailTemplates: a blank platform default is the built-in 50, so its limit is null only when unlimited. sendRcptsPerMessage has no platform default: its NULL is no bound. recvMsgsPerHour and forwardMsgsPerHour have none either: their NULL is no hourly limit, and forwardMsgsPerDay's switch is forwardMsgsPerHour's too. forwardMsgsPerDay and forwardMsgsPerHour are counted per account, every domain of the account spending the one budget",
             "properties": {
               "addressCreatesPerDay": {
                 "$ref": "#/components/schemas/AccountLimitInForce"
@@ -18701,7 +18701,7 @@
                     ]
                   },
                   "forwardMsgsPerDay": {
-                    "description": "INBOUND-DRIVEN egress per rolling 24h: mail leaving because this tenant configured a route (a remote route, an external group member, a mailbox forward-all), where no local sender exists to charge. The LEDGER is keyed per DOMAIN, so an account holding N domains may forward N x this. Never spends the send allowance — it is metered and billed on its own axis (forwardedMessages on GET /accounts/:accountId/usage). null = the platform default; 0 = unlimited",
+                    "description": "INBOUND-DRIVEN egress per rolling 24h: mail leaving because this tenant configured a route (a remote route, an external group member, a mailbox forward-all), where no local sender exists to charge. The LEDGER is the account's, so every domain of the account spends this one budget. Never spends the send allowance — it is metered and billed on its own axis (forwardedMessages on GET /accounts/:accountId/usage). null = the platform default; 0 = unlimited",
                     "maximum": 9007199254740991,
                     "minimum": 0,
                     "type": [
@@ -18710,7 +18710,7 @@
                     ]
                   },
                   "forwardMsgsPerHour": {
-                    "description": "The forwarding bound's HOUR: inbound-driven egress per rolling hour, over the same per-DOMAIN ledger as forwardMsgsPerDay (an account holding N domains may forward N x this an hour). Each forward leaves the hourly count after 60 minutes. Over it, inbound mail bound for a forwarding route is deferred (429 rate_limited, reason msgs_per_hour). Binds only while FORWARD_MSGS_PER_DAY is set, as the day does. No platform default: null = no hourly limit; 0 = unlimited. Recorded as the account's agreed limit",
+                    "description": "Inbound-driven egress over the past 60 minutes, shared by all domains through the same account ledger as forwardMsgsPerDay. Over this limit, inbound mail bound for a forwarding route is deferred (429 rate_limited, reason msgs_per_hour). Applies while FORWARD_MSGS_PER_DAY is set. Both null and 0 mean no hourly limit. Recorded as the account's agreed limit",
                     "maximum": 9007199254740991,
                     "minimum": 0,
                     "type": [
@@ -19201,7 +19201,7 @@
                         ]
                       },
                       "forwardMsgsPerDay": {
-                        "description": "Inbound-driven egress per rolling day — mail leaving because a route was configured, with no local sender to charge (null = platform default, 0 = UNLIMITED). The LEDGER is per domain, so an account with N domains gets N x this. Never spends the send allowance; metered separately as forwardedMessages",
+                        "description": "Inbound-driven egress per rolling day — mail leaving because a route was configured, with no local sender to charge (null = platform default, 0 = UNLIMITED). The LEDGER is the account's, so every domain of the account spends this one budget. Never spends the send allowance; metered separately as forwardedMessages",
                         "maximum": 9007199254740991,
                         "minimum": 0,
                         "type": [
@@ -19210,7 +19210,7 @@
                         ]
                       },
                       "forwardMsgsPerHour": {
-                        "description": "Inbound-driven egress per rolling hour, over the same per-domain ledger as forwardMsgsPerDay (null = no hourly limit: no platform default, 0 = UNLIMITED). Binds only while FORWARD_MSGS_PER_DAY is set",
+                        "description": "Inbound-driven egress per rolling hour, over the same per-account ledger as forwardMsgsPerDay (null = no hourly limit: no platform default, 0 = UNLIMITED). Binds only while FORWARD_MSGS_PER_DAY is set",
                         "maximum": 9007199254740991,
                         "minimum": 0,
                         "type": [
@@ -20941,6 +20941,119 @@
           }
         },
         "summary": "Get account receive allowance usage",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/forward-usage": {
+      "get": {
+        "description": "Returns the account's forwarding budget consumption over the rolling 24-hour window and the past 60 minutes (`messagesHour` and `recipientsHour`), with the active limits (`msgsPerDay`, `msgsPerHour`; null = unenforced). Remote routes, forward taps, external group members and mailbox forwarding share the budget. GET /domains/:domain/forward-usage gives the separate SRS bounce-return budget.",
+        "operationId": "get_AccountForwardUsageGet",
+        "parameters": [
+          {
+            "description": "Account ULID identifier",
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "description": "Account ULID identifier",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SendUsage"
+                    },
+                    {
+                      "properties": {
+                        "accountId": {
+                          "description": "The account whose forwarding budget this is",
+                          "type": "string"
+                        },
+                        "burstWindowSeconds": {
+                          "description": "Duration of the rolling forwarding window in seconds (3600)",
+                          "format": "int64",
+                          "type": "integer"
+                        },
+                        "messagesHour": {
+                          "description": "Distinct messages forwarded in the preceding 60 minutes",
+                          "format": "int64",
+                          "type": "integer"
+                        },
+                        "recipientsHour": {
+                          "description": "Forward recipients in the preceding 60 minutes",
+                          "format": "int64",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "accountId"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Current forwarding limit usage and the limits in force"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Account-wide usage requires an unscoped account key or a system key"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Account not found or not accessible to this principal"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get account forwarding rate limit usage",
         "tags": [
           "Accounts"
         ]
@@ -29054,7 +29167,7 @@
     },
     "/api/v1/domains/{domain}/forward-usage": {
       "get": {
-        "description": "Returns outbound email forwarding rate limit consumption (for group expansions and redirects) for a domain: the rolling 24-hour window and the past 60 minutes (`messagesHour` and `recipientsHour` against the owner's hourly limit, `msgsPerHour`). For an SRS bounce-return domain the isolated bounce-return budget is reported separately as `srsBounce`.",
+        "description": "Returns outbound email forwarding rate limit consumption for the domain's account over the rolling 24-hour window and the past 60 minutes (`messagesHour` and `recipientsHour` against `msgsPerHour`). GET /accounts/:accountId/forward-usage returns the same account-wide figures. A domain without an owning account reports its own budget. For an SRS bounce-return domain, `srsBounce` gives the isolated bounce-return budget.",
         "operationId": "get_DomainForwardUsageGet",
         "parameters": [
           {
@@ -29133,6 +29246,16 @@
               }
             },
             "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Account-wide usage requires an unscoped account key or a system key"
           },
           "404": {
             "content": {
