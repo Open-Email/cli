@@ -13826,7 +13826,7 @@
             "items": {
               "$ref": "#/components/schemas/FilterRule"
             },
-            "maxItems": 100,
+            "maxItems": 500,
             "type": "array"
           }
         },
@@ -23069,13 +23069,13 @@
                         "type": "string"
                       },
                       "permittedRecipients": {
-                        "description": "The credential's OWN outbound recipient allowlist (exact addresses or `*@domain`), INTERSECTED with the identity's: both must permit. Accepted only with scope 'send' (400 permitted_recipients_requires_send otherwise); `[]` means this credential may send to nobody. At most 64 entries of at most 320 characters each (400 validation_failed otherwise). Omit or null for no list of its own",
+                        "description": "The credential's OWN outbound recipient allowlist (exact addresses or `*@domain`), INTERSECTED with the identity's: both must permit. Accepted only with scope 'send' (400 permitted_recipients_requires_send otherwise); `[]` means this credential may send to nobody. At most 64 entries unless operators set another number, each of at most 320 characters (400 validation_failed otherwise); a list saved before a lower number keeps working. Omit or null for no list of its own",
                         "items": {
                           "maxLength": 320,
                           "pattern": "^[^\\s@]+@[^\\s@]+$",
                           "type": "string"
                         },
-                        "maxItems": 64,
+                        "maxItems": 1000,
                         "type": [
                           "array",
                           "null"
@@ -29579,12 +29579,12 @@
                     ]
                   },
                   "permittedRecipients": {
-                    "description": "System callers only. Outbound recipient allowlist: the ONLY addresses this mailbox may send to. Entries are exact addresses (`jo@acme.dev`) or domain wildcards (`*@acme.dev`). `null` = unrestricted (the default); `[]` = may send to nobody. At most 1,000 entries of at most 320 characters each (400 validation_failed otherwise); a list stored before these limits keeps working. A refused submission answers 403 recipient_not_permitted — permanent, so SMTP submission gets a 550. EGRESS ONLY: a restricted mailbox still receives from anyone",
+                    "description": "System callers only. Outbound recipient allowlist: the ONLY addresses this mailbox may send to. Entries are exact addresses (`jo@acme.dev`) or domain wildcards (`*@acme.dev`). `null` = unrestricted (the default); `[]` = may send to nobody. At most 1,000 entries unless operators set another number, each of at most 320 characters (400 validation_failed otherwise); a list stored before these limits, or before a lower number, keeps working. A refused submission answers 403 recipient_not_permitted — permanent, so SMTP submission gets a 550. EGRESS ONLY: a restricted mailbox still receives from anyone",
                     "items": {
                       "maxLength": 320,
                       "type": "string"
                     },
-                    "maxItems": 1000,
+                    "maxItems": 10000,
                     "type": [
                       "array",
                       "null"
@@ -30194,12 +30194,12 @@
                     "type": "boolean"
                   },
                   "permittedRecipients": {
-                    "description": "System callers only. Outbound recipient allowlist: the ONLY addresses this mailbox may send to. Entries are exact addresses (`jo@acme.dev`) or domain wildcards (`*@acme.dev`). `null` = unrestricted (the default); `[]` = may send to nobody. At most 1,000 entries of at most 320 characters each (400 validation_failed otherwise); a list stored before these limits keeps working. A refused submission answers 403 recipient_not_permitted — permanent, so SMTP submission gets a 550. EGRESS ONLY: a restricted mailbox still receives from anyone",
+                    "description": "System callers only. Outbound recipient allowlist: the ONLY addresses this mailbox may send to. Entries are exact addresses (`jo@acme.dev`) or domain wildcards (`*@acme.dev`). `null` = unrestricted (the default); `[]` = may send to nobody. At most 1,000 entries unless operators set another number, each of at most 320 characters (400 validation_failed otherwise); a list stored before these limits, or before a lower number, keeps working. A refused submission answers 403 recipient_not_permitted — permanent, so SMTP submission gets a 550. EGRESS ONLY: a restricted mailbox still receives from anyone",
                     "items": {
                       "maxLength": 320,
                       "type": "string"
                     },
-                    "maxItems": 1000,
+                    "maxItems": 10000,
                     "type": [
                       "array",
                       "null"
@@ -32180,7 +32180,7 @@
     },
     "/api/v1/mailboxes/{mailboxId}/routing": {
       "get": {
-        "description": "Returns the addresses that deliver mail to this mailbox, and whether it may send as each: its primary address, its other routes and their alias-domain spellings, the wildcard patterns aimed at it (`catch_all` for a bare `*`), and the groups it is a member of or the persona of. `receives` includes a group's persona archive as well as its members; `canSend` requires the domain to permit sending and, for a group, this mailbox to be its persona. An alias spelling receives only when both its alias and canonical domains receive, and its subaddressing follows the canonical domain. Unlike send-as, this keeps addresses that cannot send and patterns a From picker cannot offer. At most 200 eligible, distinct entries; `truncated` says when there were more. A domain-scoped key sees only its own domains.",
+        "description": "Returns the addresses that deliver mail to this mailbox, and whether it may send as each: its primary address, its other routes and their alias-domain spellings, the wildcard patterns aimed at it (`catch_all` for a bare `*`), and the groups it is a member of or the persona of. `receives` includes a group's persona archive as well as its members; `canSend` requires the domain to permit sending and, for a group, this mailbox to be its persona. An alias spelling receives only when both its alias and canonical domains receive, and its subaddressing follows the canonical domain. Unlike send-as, this keeps addresses that cannot send and patterns a From picker cannot offer. At most 200 eligible, distinct entries unless operators set another number; `truncated` says when there were more. A domain-scoped key sees only its own domains.",
         "operationId": "get_MailboxRoutingGet",
         "parameters": [
           {
@@ -38272,7 +38272,7 @@
                 }
               }
             },
-            "description": "validation_failed — malformed rules document; or destination_is_self / destination_loops / destination_chain_too_long when a redirect target routes back to this mailbox; or destination_unverified when a redirect target this save introduces has not been confirmed as a forwarding destination"
+            "description": "validation_failed — malformed rules document, or one with more rules than the mailbox may hold (100 unless operators set another number); or destination_is_self / destination_loops / destination_chain_too_long when a redirect target routes back to this mailbox; or destination_unverified when a redirect target this save introduces has not been confirmed as a forwarding destination"
           },
           "401": {
             "content": {
@@ -38302,7 +38302,7 @@
                 }
               }
             },
-            "description": "too_many_scripts; or mailbox_is_group_persona — a group persona's archive runs no rules"
+            "description": "too_many_scripts (`limit` says how many scripts a mailbox may hold); or mailbox_is_group_persona — a group persona's archive runs no rules"
           },
           "413": {
             "content": {
@@ -38312,7 +38312,7 @@
                 }
               }
             },
-            "description": "too_large — rules document exceeds size limit (48 KiB)"
+            "description": "too_large — the serialized rules document is larger than the mailbox may save (49,152 UTF-16 units unless operators set another size)"
           },
           "422": {
             "content": {
@@ -38422,7 +38422,7 @@
     },
     "/api/v1/mailboxes/{mailboxId}/sieve/capabilities": {
       "get": {
-        "description": "Returns supported Sieve extensions, maximum allowed scripts per mailbox, and maximum script size in bytes.",
+        "description": "Returns supported Sieve extensions, maximum allowed scripts per mailbox, and maximum script size in bytes: the numbers in force now, which operators may change.",
         "operationId": "get_SieveCapabilities",
         "parameters": [
           {
@@ -38514,8 +38514,8 @@
               "schema": {
                 "properties": {
                   "script": {
-                    "description": "Sieve script source code",
-                    "maxLength": 65536,
+                    "description": "Sieve script source code: at most the mailbox's largest script, `maxScriptSize` in GET …/sieve/capabilities (65,536 unless operators set another size), measured in UTF-16 units",
+                    "maxLength": 131072,
                     "type": "string"
                   }
                 },
@@ -38547,7 +38547,7 @@
                 }
               }
             },
-            "description": "validation_failed — malformed body"
+            "description": "validation_failed — malformed body, or a script longer than the mailbox's largest (`maxScriptSize` in the capabilities), which a save would refuse too"
           },
           "401": {
             "content": {
@@ -38650,8 +38650,8 @@
               "schema": {
                 "properties": {
                   "script": {
-                    "description": "Sieve script source code",
-                    "maxLength": 65536,
+                    "description": "Sieve script source code: at most the mailbox's largest script, `maxScriptSize` in GET …/sieve/capabilities (65,536 unless operators set another size), measured in UTF-16 units",
+                    "maxLength": 131072,
                     "type": "string"
                   }
                 },
@@ -38683,7 +38683,7 @@
                 }
               }
             },
-            "description": "validation_failed — malformed name or body; or destination_is_self / destination_loops / destination_chain_too_long when a redirect target routes back to this mailbox; or destination_unverified when a redirect target this write introduces has not been confirmed as a forwarding destination"
+            "description": "validation_failed — malformed name or body, a script longer than the mailbox's largest (`maxScriptSize` in the capabilities) among them; or destination_is_self / destination_loops / destination_chain_too_long when a redirect target routes back to this mailbox; or destination_unverified when a redirect target this write introduces has not been confirmed as a forwarding destination"
           },
           "401": {
             "content": {
@@ -38723,7 +38723,7 @@
                 }
               }
             },
-            "description": "too_many_scripts, name_exists, or mailbox_is_group_persona (a group persona's archive runs no script)"
+            "description": "too_many_scripts (`limit` says how many a mailbox may hold), name_exists, or mailbox_is_group_persona (a group persona's archive runs no script)"
           },
           "413": {
             "content": {
@@ -40681,7 +40681,7 @@
                 }
               }
             },
-            "description": "label_exists — a label with this name already exists; or too_many_labels — the mailbox is at its ceiling of 500 labels (system labels are not counted), and a retry under another name cannot help. Delete one first"
+            "description": "label_exists — a label with this name already exists; or too_many_labels — the mailbox is at its ceiling of labels (system labels are not counted; operators set the number, which `message` states), and a retry under another name cannot help. Delete one first"
           },
           "413": {
             "content": {
@@ -69766,7 +69766,7 @@
     },
     "/api/v1/system/sieve/capabilities": {
       "get": {
-        "description": "Returns supported Sieve extensions, maximum allowed scripts per mailbox, and maximum script size in bytes for the deployment.",
+        "description": "Returns supported Sieve extensions, maximum allowed scripts per mailbox, and maximum script size in bytes for the deployment: the numbers in force now, which operators may change, so a reader that keeps them (the ManageSieve gateway, at its start) holds them until it asks again.",
         "operationId": "get_SystemSieveCapabilitiesGet",
         "responses": {
           "200": {
