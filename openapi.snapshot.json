@@ -20267,7 +20267,7 @@
                 }
               }
             },
-            "description": "recipient_limit_reached, carrying `limit`: the account holds 100 addresses, pending and verified together, so remove one first; or pending_limit_reached, carrying `limit`: 10 addresses are awaiting their owners' answer, so wait for one, or remove one. A pending address whose newest link has expired no longer counts"
+            "description": "recipient_limit_reached, carrying `limit`: the account holds `limit` addresses, pending and verified together, so remove one first; or pending_limit_reached, carrying `limit`: `limit` addresses are awaiting their owners' answer, so wait for one, or remove one (operators set both caps, so they are answered, never stated here). Only a new address meets a cap: an account above a lowered one keeps every address it holds, and a pending address whose newest link has expired no longer counts"
           },
           "413": {
             "content": {
@@ -20323,7 +20323,7 @@
         "x-max-json-body-bytes": 1048576
       },
       "get": {
-        "description": "Every outside address this account has asked to send to, pending or verified, oldest first. Addresses on the account's own domains are always verified recipients and are never listed. Unpaginated: an account holds at most 100. Reachable by the account's own key or a system key.",
+        "description": "Every outside address this account has asked to send to, pending or verified, oldest first. Addresses on the account's own domains are always verified recipients and are never listed. Unpaginated: an account holds at most its cap, which operators set (an add past it answers recipient_limit_reached with the `limit`). Reachable by the account's own key or a system key.",
         "operationId": "get_VerifiedRecipientList",
         "parameters": [
           {
@@ -35997,7 +35997,7 @@
     },
     "/api/v1/accounts/{accountId}/lists/{listId}/entries/export": {
       "get": {
-        "description": "Returns every live pattern of the list as CSV with the columns `pattern,note,expires_at` (expires_at in epoch seconds, empty for never). The file round-trips through the import endpoint unchanged.",
+        "description": "Streams every live pattern in pattern order as CSV with the columns `pattern,note,expires_at` (expires_at in epoch seconds, empty for never). To re-import files larger than 1 MiB, split them into smaller CSV files at record boundaries. The file is read in pages while it is sent: a page that cannot be read after the 200 has started ends the transfer as broken, never as a shorter file that ends cleanly, so treat an interrupted download as a failed export.",
         "operationId": "get_AccountAddressListEntryExport",
         "parameters": [
           {
@@ -37610,7 +37610,7 @@
     },
     "/api/v1/mailboxes/{mailboxId}/lists/{listId}/entries/export": {
       "get": {
-        "description": "Returns every live pattern of the list as CSV with the columns `pattern,note,expires_at` (expires_at in epoch seconds, empty for never). The file round-trips through the import endpoint unchanged.",
+        "description": "Streams every live pattern in pattern order as CSV with the columns `pattern,note,expires_at` (expires_at in epoch seconds, empty for never). To re-import files larger than 1 MiB, split them into smaller CSV files at record boundaries. The file is read in pages while it is sent: a page that cannot be read after the 200 has started ends the transfer as broken, never as a shorter file that ends cleanly, so treat an interrupted download as a failed export.",
         "operationId": "get_MailboxAddressListEntryExport",
         "parameters": [
           {
