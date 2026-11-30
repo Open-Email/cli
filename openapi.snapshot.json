@@ -40206,7 +40206,7 @@
                 }
               }
             },
-            "description": "resend_cooldown — a code was mailed to this address recently; or rate_limited, with Retry-After, when this mailbox's confirmation-mail budget is spent. The two are deliberately not distinguishable further: the budget is partly shared per destination address across the deployment",
+            "description": "resend_cooldown, with Retry-After and `retryAfterSeconds`, the seconds left of the wait: a code was mailed to this address recently; or rate_limited, with Retry-After, when this mailbox's confirmation-mail budget is spent. The two are deliberately not distinguishable further: the budget is partly shared per destination address across the deployment",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before retrying, when the wait is known",
