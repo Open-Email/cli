@@ -12727,7 +12727,7 @@
             "type": "integer"
           },
           "kind": {
-            "description": "invitation: the mailbox had no password credential, so the mailed code SETS one and verifies the address in the same act. nomination: it already had one, so the mailed code is an ordinary 24h confirmation code that sets nothing and can only be spent from the mailbox's own session",
+            "description": "invitation: the mailbox had no password credential, so the mailed code SETS one and verifies the address in the same act. nomination: it already had one, so the mailed code is an ordinary confirmation code that sets nothing and can only be spent from the mailbox's own session",
             "enum": [
               "invitation",
               "nomination"
@@ -12839,7 +12839,7 @@
             "type": "string"
           },
           "usableAfter": {
-            "description": "Epoch seconds until which a newly verified address may receive notices but not drive a reset (the 72h cooldown); null when nothing is waiting",
+            "description": "Epoch seconds until which a newly verified address may receive notices but not drive a reset; null when nothing is waiting",
             "format": "int64",
             "type": [
               "integer",
@@ -17405,7 +17405,7 @@
             "type": "string"
           },
           "lastSentAt": {
-            "description": "When a confirmation link was last mailed, in epoch seconds. Each link works for seven days from its own mailing; a pending address whose newest link has expired is dropped at the next add, and posting it again mails a fresh one",
+            "description": "When a confirmation link was last mailed, in epoch seconds. Each link works for a limited time from its own mailing, the time its mail says; a pending address whose every link has expired is dropped at the next add, and posting it again mails a fresh one",
             "format": "int64",
             "type": [
               "integer",
@@ -20183,7 +20183,7 @@
     },
     "/api/v1/accounts/{accountId}/verified-recipients": {
       "post": {
-        "description": "Names an outside address and mails it a link to a page whose Confirm button makes it a verified recipient of this account; the link works for seven days, and opening it changes nothing on its own. Posting a pending address again mails a fresh link, at most once a minute. Posting a verified address answers 200 with `sent: false` and mails nothing. A refusal of the mail that concerns the address itself (its server refused it, or it is suppressed) is answered exactly as a sent link is. Reachable by the account's own key or a system key.",
+        "description": "Names an outside address and mails it a link to a page whose Confirm button makes it a verified recipient of this account; the link works for a limited time, and opening it changes nothing on its own. Posting a pending address again mails a fresh link, at most once a minute. Posting a verified address answers 200 with `sent: false` and mails nothing. A refusal of the mail that concerns the address itself (its server refused it, or it is suppressed) is answered exactly as a sent link is. Reachable by the account's own key or a system key.",
         "operationId": "post_VerifiedRecipientAdd",
         "parameters": [
           {
@@ -20523,7 +20523,7 @@
                 }
               }
             },
-            "description": "A page saying the link is not valid, has expired (links work for seven days), or no longer works (its address was removed, or a newer link replaced it)"
+            "description": "A page saying the link is not valid, has expired (each link works for the time its mail said), or no longer works (its address was removed, or a newer link replaced it)"
           },
           "503": {
             "content": {
@@ -20586,7 +20586,7 @@
                 }
               }
             },
-            "description": "A page saying the link is not valid, has expired (links work for seven days), or no longer works (its address was removed, or a newer link replaced it); nothing was changed"
+            "description": "A page saying the link is not valid, has expired (each link works for the time its mail said), or no longer works (its address was removed, or a newer link replaced it); nothing was changed"
           },
           "503": {
             "content": {
@@ -23401,7 +23401,7 @@
     },
     "/api/v1/identities/{identityId}/invitation": {
       "post": {
-        "description": "Nominates an address as this mailbox's recovery address and mails it one code. If the mailbox has NO password credential the code sets the first password and verifies the address in the same act (7 days); if it already has one, the code is an ordinary 24-hour confirmation code that sets nothing and can only be spent from the mailbox's own session. Never re-sent automatically: calling again replaces the outstanding invitation with a fresh code. Callable with an account key or a system key.",
+        "description": "Nominates an address as this mailbox's recovery address and mails it one code, which works until the `expiresAt` the answer carries. If the mailbox has NO password credential the code sets the first password and verifies the address in the same act; if it already has one, the code is an ordinary confirmation code that sets nothing and can only be spent from the mailbox's own session. Never re-sent automatically: calling again replaces the outstanding invitation with a fresh code. Callable with an account key or a system key.",
         "operationId": "post_MailboxInvitationCreate",
         "parameters": [
           {
@@ -23843,7 +23843,7 @@
     },
     "/api/v1/identities/{identityId}/recovery": {
       "put": {
-        "description": "Stores an address as PENDING and mails it an 8-character confirmation code, valid for 24 hours. A pending address is never a reset target, and any address already verified keeps working until the new one is confirmed. Requires the current password.",
+        "description": "Stores an address as PENDING and mails it an 8-character confirmation code, which works until the `expiresAt` the answer carries. A pending address is never a reset target, and any address already verified keeps working until the new one is confirmed. Requires the current password.",
         "operationId": "put_RecoveryAddressSet",
         "parameters": [
           {
@@ -24219,7 +24219,7 @@
     },
     "/api/v1/identities/{identityId}/recovery/confirm": {
       "post": {
-        "description": "Spends the mailed confirmation code and promotes the pending address to verified. A newly verified address that REPLACES one may receive notices but cannot drive a reset for 72 hours; the first address on a mailbox is usable at once.",
+        "description": "Spends the mailed confirmation code and promotes the pending address to verified. A newly verified address that REPLACES one may receive notices but cannot drive a reset until the `usableAfter` the answer carries; the first address on a mailbox is usable at once.",
         "operationId": "post_RecoveryAddressConfirm",
         "parameters": [
           {
@@ -24343,7 +24343,7 @@
     },
     "/api/v1/identities/{identityId}/recovery/codes": {
       "post": {
-        "description": "Issues a fresh set of ten single-use recovery codes and returns the plaintext exactly once, invalidating any previous set. Requires the current password.",
+        "description": "Issues a fresh set of single-use recovery codes, as many as the operators set, and returns the plaintext exactly once, invalidating any previous set. Requires the current password.",
         "operationId": "post_RecoveryCodesCreate",
         "parameters": [
           {
@@ -40102,7 +40102,7 @@
     },
     "/api/v1/mailboxes/{mailboxId}/forwarding/destinations": {
       "post": {
-        "description": "Names an address and mails it an eight-character confirmation code, valid for 24 hours. The destination forwards nothing until the code is confirmed. Re-posting an address that already exists re-mails a fresh code rather than refusing, which is also how a destination the recipient revoked is re-proved.",
+        "description": "Names an address and mails it an eight-character confirmation code, which works until the `expiresAt` the answer carries. The destination forwards nothing until the code is confirmed. Re-posting an address that already exists re-mails a fresh code rather than refusing, which is also how a destination the recipient revoked is re-proved.",
         "operationId": "post_ForwardingDestinationAdd",
         "parameters": [
           {
