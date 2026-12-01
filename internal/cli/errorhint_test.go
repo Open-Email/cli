@@ -132,9 +132,11 @@ func TestErrorHint(t *testing.T) {
 			want: "wait 45 seconds before fetching again",
 		},
 		{
-			name: "run_cooldown without retryAfter still hints",
+			// Core's wait is an operator's setting (pickup-run-wait-minutes):
+			// with no retryAfter the hint names no wait of its own.
+			name: "run_cooldown without retryAfter still hints, naming no fixed wait",
 			ae:   &coreapi.APIError{Status: 429, Code: "run_cooldown"},
-			want: "maximum once per minute",
+			want: "pickup is on cooldown — please wait before fetching again",
 		},
 		{
 			name: "pickup_limit_reached with limit",

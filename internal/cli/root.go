@@ -400,15 +400,20 @@ func errorHint(ae *coreapi.APIError, mailboxBearer bool) string {
 		}
 		return "that address reaches more than one recipient here (a group, an alias, a webhook, or a route that forwards on) — nobody there can answer the code, and the disable link would stop your forwarding for whoever clicked it first; name one person's address"
 	case "run_cooldown":
+		// The wait between pickup runs is an operator's setting since
+		// openemail's step 4 (pickup-run-wait-minutes, read from the
+		// configurations store), so the hint says core's own wait, its
+		// retryAfter, and never a fixed one ("once per minute" went stale the
+		// day an operator changed it).
 		if ra, ok := ae.Extra["retryAfter"]; ok {
 			switch v := ra.(type) {
 			case float64:
-				return fmt.Sprintf("pickup is on cooldown (maximum once per minute) — please wait %d seconds before fetching again", int(v))
+				return fmt.Sprintf("pickup is on cooldown — please wait %d seconds before fetching again", int(v))
 			case int:
-				return fmt.Sprintf("pickup is on cooldown (maximum once per minute) — please wait %d seconds before fetching again", v)
+				return fmt.Sprintf("pickup is on cooldown — please wait %d seconds before fetching again", v)
 			}
 		}
-		return "pickup is on cooldown (maximum once per minute) — please wait before fetching again"
+		return "pickup is on cooldown — please wait before fetching again"
 	case "pickup_limit_reached":
 		if lim, ok := ae.Extra["limit"]; ok {
 			switch v := lim.(type) {
