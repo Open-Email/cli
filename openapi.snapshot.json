@@ -109,6 +109,14 @@
               "null"
             ]
           },
+          "maxDomains": {
+            "description": "The most domains this account may hold, aliases included (null and 0 both = no limit: unlike maxMailboxes, a null follows no platform default). Past it, adding a domain with the account's own key answers 403 domain_limit_reached; a domain the account already holds is never refused",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "maxMailTemplates": {
             "description": "Stored mail templates this account may hold (null = the platform default; 0 = unlimited)",
             "format": "int64",
@@ -297,6 +305,7 @@
           "id",
           "name",
           "maxMailboxes",
+          "maxDomains",
           "verificationToken",
           "sendHold",
           "sendMsgsPerDay",
@@ -504,7 +513,7 @@
             "type": "boolean"
           },
           "enforcement": {
-            "description": "Configured behavior of this threshold: enforced = exceeding it can trigger refusal; log_only = measured and logged without refusing; off = no threshold applies (`limit` is null). The platform switches log_only on by family: the eight send/mailbox-send limits, recipients a message, the three creation limits and forwarding's day and hour together; the three receive limits together; the account storage pool alone. maxMailboxes and maxMailTemplates remain enforced when finite. This describes limit configuration, not transient ledger health or other refusal checks",
+            "description": "Configured behavior of this threshold: enforced = exceeding it can trigger refusal; log_only = measured and logged without refusing; off = no threshold applies (`limit` is null). The platform switches log_only on by family: the eight send/mailbox-send limits, recipients a message, the three creation limits and forwarding's day and hour together; the three receive limits together; the account storage pool alone. maxMailboxes, maxDomains and maxMailTemplates remain enforced when finite. This describes limit configuration, not transient ledger health or other refusal checks",
             "enum": [
               "enforced",
               "log_only",
@@ -513,7 +522,7 @@
             "type": "string"
           },
           "limit": {
-            "description": "The resolved threshold used by the limit's check: the account's own number, or the platform default when the account stores none. Shadow mode preserves this number; `enforcement` says whether exceeding it can trigger refusal. null = no threshold applies on this axis: the account stores 0 (explicitly unlimited), or it stores null and the platform default is blank or 0 (sendRcptsPerMessage has none, so its null is always no bound; recvMsgsPerHour and forwardMsgsPerHour have none either, so their null always means no hourly limit), or (mailboxCreatesPerDay, addressCreatesPerDay, domainCreatesPerDay, forwardMsgsPerDay, forwardMsgsPerHour) the deployment has that limit switched off, which makes any account number inert. `value` says which",
+            "description": "The resolved threshold used by the limit's check: the account's own number, or the platform default when the account stores none. Shadow mode preserves this number; `enforcement` says whether exceeding it can trigger refusal. null = no threshold applies on this axis: the account stores 0 (explicitly unlimited), or it stores null and the platform default is blank or 0 (sendRcptsPerMessage has none, so its null is always no bound; recvMsgsPerHour and forwardMsgsPerHour have none either, so their null always means no hourly limit; nor has maxDomains, so its null always means no domain limit), or (mailboxCreatesPerDay, addressCreatesPerDay, domainCreatesPerDay, forwardMsgsPerDay, forwardMsgsPerHour) the deployment has that limit switched off, which makes any account number inert. `value` says which",
             "format": "int64",
             "type": [
               "integer",
@@ -521,7 +530,7 @@
             ]
           },
           "value": {
-            "description": "The account's stored number, as GET /accounts/:accountId reports it: null = the account follows the platform default (sendRcptsPerMessage has none: null is no number), 0 = explicitly unlimited (except maxMailboxes, which has no such spelling), n = the account's own number. With `limit` it tells the causes of a null limit apart: value 0 = the account is unlimited; value null = the platform sets no bound; value n with a null limit = the deployment has the limit switched off",
+            "description": "The account's stored number, as GET /accounts/:accountId reports it: null = the account follows the platform default (sendRcptsPerMessage and maxDomains have none: null is no number), 0 = explicitly unlimited (except maxMailboxes, which has no such spelling), n = the account's own number. With `limit` it tells the causes of a null limit apart: value 0 = the account is unlimited; value null = the platform sets no bound; value n with a null limit = the deployment has the limit switched off",
             "format": "int64",
             "type": [
               "integer",
@@ -552,7 +561,7 @@
             "type": "string"
           },
           "limits": {
-            "description": "Every plan limit, keyed by its field name on GET and PATCH /accounts/:accountId, which describe what each bounds. Each NULL value follows the platform's default for that limit; for mailboxSend* (the default for a mailbox with no override of its own, which comes first) that is the platform's per-mailbox send default, and for send* its account send default. maxMailboxes: no API stores 0 for it (positive or null); a row holding 0 anyway is a ceiling of zero, reported as limit 0, enforced, not as unlimited. mailboxCreatesPerDay, addressCreatesPerDay, domainCreatesPerDay and forwardMsgsPerDay: the platform default is also the limit's on switch, so with none set the limit is off. maxMailTemplates: a blank platform default is the built-in 50, so its limit is null only when unlimited. sendRcptsPerMessage has no platform default: its NULL is no bound. recvMsgsPerHour and forwardMsgsPerHour have none either: their NULL is no hourly limit, and forwardMsgsPerDay's switch is forwardMsgsPerHour's too. forwardMsgsPerDay and forwardMsgsPerHour are counted per account, every domain of the account spending the one budget",
+            "description": "Every plan limit, keyed by its field name on GET and PATCH /accounts/:accountId, which describe what each bounds. Each NULL value follows the platform's default for that limit; for mailboxSend* (the default for a mailbox with no override of its own, which comes first) that is the platform's per-mailbox send default, and for send* its account send default. maxMailboxes: no API stores 0 for it (positive or null); a row holding 0 anyway is a ceiling of zero, reported as limit 0, enforced, not as unlimited. mailboxCreatesPerDay, addressCreatesPerDay, domainCreatesPerDay and forwardMsgsPerDay: the platform default is also the limit's on switch, so with none set the limit is off. maxMailTemplates: a blank platform default is the built-in 50, so its limit is null only when unlimited. sendRcptsPerMessage has no platform default: its NULL is no bound. recvMsgsPerHour and forwardMsgsPerHour have none either: their NULL is no hourly limit, and forwardMsgsPerDay's switch is forwardMsgsPerHour's too. maxDomains has none either: its NULL is no limit, as its 0 is. forwardMsgsPerDay and forwardMsgsPerHour are counted per account, every domain of the account spending the one budget",
             "properties": {
               "addressCreatesPerDay": {
                 "$ref": "#/components/schemas/AccountLimitInForce"
@@ -579,6 +588,9 @@
                 "$ref": "#/components/schemas/AccountLimitInForce"
               },
               "mailboxSendRcptsPerHour": {
+                "$ref": "#/components/schemas/AccountLimitInForce"
+              },
+              "maxDomains": {
                 "$ref": "#/components/schemas/AccountLimitInForce"
               },
               "maxMailTemplates": {
@@ -630,6 +642,7 @@
               "recvMsgsPerHour",
               "storageLimitBytes",
               "maxMailboxes",
+              "maxDomains",
               "mailboxCreatesPerDay",
               "addressCreatesPerDay",
               "domainCreatesPerDay",
@@ -18632,7 +18645,7 @@
         ]
       },
       "patch": {
-        "description": "Updates tenant limits, mailbox quotas, vanity hostname permissions, and emergency send pause/disable controls (system callers only). Every limit this writes (each plan number: the send, receive, storage, mailbox, template, create and forwarding fields) binds at once and is recorded as the account's AGREED LIMIT, listed as `limitOverrides` on GET /accounts/:accountId/plan: every later stamp (production access granted or revoked, a billing-tier change) lays it back over its preset instead of losing it, held to the stricter of the sandbox's number and the agreement while the account is in the sandbox (`untrusted`). On an account in the sandbox a limit may be cut but not raised above the sandbox's preset: such a PATCH is refused 409 account_not_vetted. `clearLimitOverrides` forgets agreements.",
+        "description": "Updates tenant limits, mailbox quotas, vanity hostname permissions, and emergency send pause/disable controls (system callers only). Every limit this writes (each plan number: the send, receive, storage, mailbox, domain, template, create and forwarding fields) binds at once and is recorded as the account's AGREED LIMIT, listed as `limitOverrides` on GET /accounts/:accountId/plan: every later stamp (production access granted or revoked, a billing-tier change) lays it back over its preset instead of losing it, held to the stricter of the sandbox's number and the agreement while the account is in the sandbox (`untrusted`). On an account in the sandbox a limit may be cut but not raised above the sandbox's preset: such a PATCH is refused 409 account_not_vetted. `clearLimitOverrides` forgets agreements.",
         "operationId": "patch_AccountPatch",
         "parameters": [
           {
@@ -18678,6 +18691,7 @@
                         "recvMsgsPerHour",
                         "storageLimitBytes",
                         "maxMailboxes",
+                        "maxDomains",
                         "mailboxCreatesPerDay",
                         "addressCreatesPerDay",
                         "domainCreatesPerDay",
@@ -18687,7 +18701,7 @@
                       ],
                       "type": "string"
                     },
-                    "maxItems": 20,
+                    "maxItems": 21,
                     "minItems": 1,
                     "type": "array"
                   },
@@ -18756,6 +18770,15 @@
                   },
                   "mailboxSendRcptsPerHour": {
                     "description": "The MAILBOX DEFAULT's burst window: envelope recipients EACH mailbox may send to per hour. Applies to each of this account's mailboxes that carries no override of its own (a mailbox's own override, set with PATCH /identities/:identityId, still wins). null = the platform default; 0 = unlimited (the account caps still bound the total). Recorded as the account's agreed limit",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "maxDomains": {
+                    "description": "The DOMAINS this ACCOUNT may hold: every name it has registered, canonical or alias, live or mid-transition. Counted by the account's own directory as it prepares an add, so two adds racing cannot both pass; past it POST /domains answers 403 domain_limit_reached carrying `maxDomains`, to the account's own key (a system caller is not held to it). A re-POST of a domain the account already holds is never refused, and an account above the number keeps every domain it has: only the next add is refused. null and 0 both mean no limit (unlike maxMailboxes, there is no platform default behind a null). Recorded as the account's agreed limit",
                     "maximum": 9007199254740991,
                     "minimum": 0,
                     "type": [
@@ -19220,6 +19243,15 @@
                       },
                       "mailboxCreatesPerDay": {
                         "description": "Mailboxes this account may CREATE per rolling day (null = platform default, 0 = UNLIMITED). A churn bound, not a ceiling — maxMailboxes is the ceiling",
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "maxDomains": {
+                        "description": "Domains the account may hold, aliases included (null and 0 both = UNLIMITED: there is no platform default behind a null, unlike maxMailboxes). Past it adding one with the account's own key answers 403 domain_limit_reached",
                         "maximum": 9007199254740991,
                         "minimum": 0,
                         "type": [
@@ -20111,7 +20143,7 @@
     },
     "/api/v1/accounts/{accountId}/limits": {
       "get": {
-        "description": "Returns every plan limit of the account with its resolved threshold (the account's own number, or the platform default it follows), enforcement state, stored value, and whether the number is an operator-agreed limit; plus the plan label and billing tier. `enforcement` is enforced, log_only (shadow mode: measured without refusing), or off (`limit` null). Shadow mode preserves the numeric threshold. This describes configured behavior, not transient ledger health or other refusal checks. The mailbox ceiling and the mailbox, address and domain creation limits bound the account's own key; an operator's system key is not held to them. Current usage is on send-usage, receive-usage and storage-usage.",
+        "description": "Returns every plan limit of the account with its resolved threshold (the account's own number, or the platform default it follows), enforcement state, stored value, and whether the number is an operator-agreed limit; plus the plan label and billing tier. `enforcement` is enforced, log_only (shadow mode: measured without refusing), or off (`limit` null). Shadow mode preserves the numeric threshold. This describes configured behavior, not transient ledger health or other refusal checks. The mailbox and domain ceilings and the mailbox, address and domain creation limits bound the account's own key; an operator's system key is not held to them. Current usage is on send-usage, receive-usage and storage-usage.",
         "operationId": "get_AccountLimitsGet",
         "parameters": [
           {
@@ -26253,7 +26285,7 @@
                 }
               }
             },
-            "description": "ingestion_not_writable: fbl, dmarc and srs turn the whole domain into a report-ingestion sink and are operator state; only a system caller may turn one on. Re-sending the value the domain already carries (as well as false, or omitting them) is unaffected; domain_blocked — the domain, or a parent of it, is on the platform blocklist: refused on the create path only and after proof of control, so an already-registered domain keeps advancing and an unproven caller still sees domain_not_verified"
+            "description": "ingestion_not_writable: fbl, dmarc and srs turn the whole domain into a report-ingestion sink and are operator state; only a system caller may turn one on. Re-sending the value the domain already carries (as well as false, or omitting them) is unaffected; domain_blocked — the domain, or a parent of it, is on the platform blocklist: refused on the create path only and after proof of control, so an already-registered domain keeps advancing and an unproven caller still sees domain_not_verified; domain_limit_reached — the account already holds as many domains as its limit allows (`maxDomains` carries the number, as GET /accounts/:accountId/limits reports it; aliases count, and so does an add or a removal still in progress): asked of a NEW name only, after proof of control, so a domain the account holds keeps advancing whatever the count, and nothing is created. Permanent until the account removes a domain or its limit is raised. Account callers only: a system caller is not held to it"
           },
           "409": {
             "content": {
