@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
+	"time"
 )
 
 // PimInvitationStatus answers whether an event or to-do with a given UID is
@@ -79,9 +81,12 @@ type MessageInvitation struct {
 	Location  *string `json:"location"`
 	// DTStart/DTEnd are epoch seconds, already resolved against the object's
 	// timezone — no VTIMEZONE to interpret client-side.
-	DTStart *int64  `json:"dtstart"`
-	DTEnd   *int64  `json:"dtend"`
-	RRule   *string `json:"rrule"`
+	DTStart *int64 `json:"dtstart"`
+	DTEnd   *int64 `json:"dtend"`
+	// AllDay is true when DTSTART is a DATE. DTStart is then midnight UTC of
+	// that day, to be shown as that calendar date with no time: AllDayDates.
+	AllDay bool    `json:"allDay"`
+	RRule  *string `json:"rrule"`
 
 	Organizer *string `json:"organizer"`
 	// Attendees is truncated to the iTIP fan-out bound; AttendeeCount is the
@@ -97,6 +102,43 @@ type MessageInvitation struct {
 	Found      bool    `json:"found"`
 	CalendarID *string `json:"calendarId"`
 	Href       *string `json:"href"`
+}
+
+// AllDayDates renders an all-day invitation's span as calendar dates,
+// "2026-11-26" or "2026-11-26 → 2026-11-28", and reports false for any other
+// invitation (not all-day, or no start), whose instants the caller renders as
+// times.
+//
+// Core sets AllDay when DTSTART is a DATE and resolves that date to midnight
+// UTC, saying to render it as a UTC calendar date without a time. Read as an
+// instant in the reader's own zone instead, the start lands on the day before
+// anywhere west of UTC, at a time nobody chose.
+//
+// The end is read as RFC 5545 defines it for each component. An event's DTEND
+// is exclusive (§3.6.1): a one-day event on the 26th ends at the 27th's
+// midnight, and core gives a DATE start with no end exactly one day. So the
+// last day shown is the one before that end, and a one-day event shows one
+// date. A to-do's end is its DUE, the deadline itself, shown as it is.
+func (inv MessageInvitation) AllDayDates() (string, bool) {
+	if !inv.AllDay || inv.DTStart == nil {
+		return "", false
+	}
+	const date = "2006-01-02"
+	first := time.Unix(*inv.DTStart, 0).UTC()
+	dates := first.Format(date)
+	if inv.DTEnd == nil {
+		return dates, true
+	}
+	last := time.Unix(*inv.DTEnd, 0).UTC()
+	if inv.Component == nil || !strings.EqualFold(*inv.Component, "VTODO") {
+		// The last second inside the event: an end at midnight names the day
+		// before it, an end later in a day names that day.
+		last = last.Add(-time.Second)
+	}
+	if last.After(first) && last.Format(date) != dates {
+		dates += " → " + last.Format(date)
+	}
+	return dates, true
 }
 
 // GetMessageInvitation reads the invitation a message carries. It resolves a

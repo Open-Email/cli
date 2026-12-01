@@ -200,6 +200,11 @@ func invitationWhenLabel(inv *coreapi.MessageInvitation) string {
 // by Friday") carries a deadline alone. Requiring a start would render its only
 // date as a dash. An EVENT with no start stays a dash — core does not produce
 // one, and inventing a start from an end would be worse than saying nothing.
+//
+// An all-day invitation is the one shape not shown as instants: its start is a
+// DATE, which core sends as midnight UTC, and in the reader's own zone that is
+// the day before anywhere west of UTC, at a time nobody chose. It is shown as
+// its dates instead (AllDayDates), and an event says "all day".
 func invitationWhen(inv *coreapi.MessageInvitation) string {
 	if inv.DTStart == nil {
 		if inv.DTEnd != nil && invitationSubject(inv) == "Task" {
@@ -207,9 +212,17 @@ func invitationWhen(inv *coreapi.MessageInvitation) string {
 		}
 		return "—"
 	}
-	when := fmtEpoch(*inv.DTStart)
-	if inv.DTEnd != nil {
-		when += " → " + fmtEpoch(*inv.DTEnd)
+	var when string
+	if dates, allDay := inv.AllDayDates(); allDay {
+		when = dates
+		if invitationSubject(inv) == "Event" {
+			when += " (all day)"
+		}
+	} else {
+		when = fmtEpoch(*inv.DTStart)
+		if inv.DTEnd != nil {
+			when += " → " + fmtEpoch(*inv.DTEnd)
+		}
 	}
 	if inv.RRule != nil {
 		if *inv.RRule == "RDATE" {

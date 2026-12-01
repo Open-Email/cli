@@ -28,7 +28,10 @@ error goes to stderr.
   discriminators (`status`), `duplicate:false`, and null `uid`/`uidValidity`/
   `threadId` are preserved verbatim rather than lost to Go's `omitempty`.
 - **Timestamps** are epoch **seconds** (as core emits them). Human output renders
-  them in local time; `--json` keeps the raw number.
+  them in local time; `--json` keeps the raw number. One exception: an all-day
+  invitation (`calendars invitations show`, the console's RSVP banner) is shown
+  as its calendar dates with no time, because core sends its date as midnight
+  UTC, which in local time can fall on the day before.
 - **Booleans** are always real JSON `true`/`false` (never `0/1`).
 
 Pagination exceptions (mirroring core):

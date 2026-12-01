@@ -10,6 +10,8 @@ package coreapi
 //   (d) a nullable spec property mapped to a non-nilable Go type (a null would
 //       fail to decode).
 // It resolves allOf (extend), oneOf/anyOf (unions → field superset), and $ref.
+// A union arm that admits only null (isNullSchema) makes a property nullable
+// and lends it no kind of its own.
 //
 // The snapshot is vendored into this repo (openapi.snapshot.json at the module
 // root) so CI is self-contained. After any response-schema change in core, run
@@ -406,7 +408,9 @@ func resolveComponent(t *testing.T, schemas map[string]any, comp map[string]any)
 }
 
 // specKind returns the normalized kind + nullability of a property schema,
-// resolving $ref and anyOf/oneOf-with-null (nullableRef).
+// resolving $ref and anyOf/oneOf-with-null (nullableRef). Every null-only arm,
+// `{"type": "null"}` or core's `{"enum": [null], ...}`, counts as nullability
+// alone, so a nullable enum stays a string.
 func specKind(schemas map[string]any, schema map[string]any) (string, bool) {
 	if ref, ok := schema["$ref"].(string); ok {
 		return specKind(schemas, derefSchema(nil, schemas, ref))
@@ -536,12 +540,37 @@ func variantList(schema map[string]any) []any {
 	return nil
 }
 
+// isNullSchema reports whether a union arm admits JSON null and nothing else:
+// `{"type": "null"}`, or an `enum` (or `const`) whose only value is null,
+// whatever `type` sits beside it. JSON Schema applies both keywords, and an
+// `enum: [null]` arm admits null alone.
+//
+// The second spelling is core's. Since core 2f97d38a (2026-11-13) its nullable
+// enums are `z.union([z.enum([...]), z.literal(null)])`, so that a strict
+// validator accepts null (the `.nullable()` enums before it were written with
+// no null in their `enum`, which refused one), and its generator writes the
+// null literal as `{"enum": [null], "type": ["object", "null"]}`. That
+// "object" names no shape core sends. Read as an object arm, it made
+// sendHold, receiveHold, deliveryState, webhookFormat and whoami's scope look
+// as if core now answered objects, and failed this test from that sync on,
+// while the wire still carried a string or null (#82).
 func isNullSchema(schema map[string]any) bool {
 	if schema == nil {
 		return false
 	}
-	if s, ok := schema["type"].(string); ok {
-		return s == "null"
+	if s, ok := schema["type"].(string); ok && s == "null" {
+		return true
+	}
+	if c, ok := schema["const"]; ok && c == nil {
+		return true
+	}
+	if values, ok := schema["enum"].([]any); ok && len(values) > 0 {
+		for _, v := range values {
+			if v != nil {
+				return false
+			}
+		}
+		return true
 	}
 	return false
 }

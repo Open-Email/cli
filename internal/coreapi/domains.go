@@ -250,6 +250,11 @@ type DomainTraffic struct {
 		// window — see TrafficSeriesPoint.Forwarded. Never added to a total; it
 		// is already inside one.
 		Forwarded int64 `json:"forwarded"`
+		// BytesIn and BytesOut are the window's bytes received and sent, by
+		// daily usage's own rules — see TrafficSeriesPoint.BytesIn. They do
+		// not add up to Bytes.
+		BytesIn  int64 `json:"bytesIn"`
+		BytesOut int64 `json:"bytesOut"`
 	} `json:"totals"`
 	ByOutcome map[string]int64 `json:"byOutcome"`
 	Rows      []TrafficRow     `json:"rows"`
@@ -273,7 +278,16 @@ type TrafficSeriesPoint struct {
 	// direction: mail that left because a route was configured rather than
 	// because anyone submitted it. Adding it to Outbound double-counts. It is
 	// bounded by the per-domain forwarding budget and spends no send allowance.
-	Forwarded int64            `json:"forwarded"`
+	Forwarded int64 `json:"forwarded"`
+	// BytesIn and BytesOut split the bucket's bytes by the rules daily usage
+	// counts inboundBytes and outboundBytes by. BytesIn is each copy that
+	// reached a hosted address (stored, or filtered by its rules) and each
+	// admission to a webhook or forward route: a subset of Bytes, sampled like
+	// it. BytesOut is each recipient leg of a send, hosted or external, counted
+	// when the send was accepted. A forward's bytes are in neither, so BytesOut
+	// is not the bytes of Outbound, and the two do not add up to Bytes.
+	BytesIn   int64            `json:"bytesIn"`
+	BytesOut  int64            `json:"bytesOut"`
 	ByOutcome map[string]int64 `json:"byOutcome,omitempty"`
 }
 

@@ -151,6 +151,11 @@ type AccountTraffic struct {
 		// window — see TrafficSeriesPoint.Forwarded. Never added to a total; it
 		// is already inside one.
 		Forwarded int64 `json:"forwarded"`
+		// BytesIn and BytesOut are the window's bytes received and sent across
+		// the account's domains, by daily usage's own rules — see
+		// TrafficSeriesPoint.BytesIn. They do not add up to Bytes.
+		BytesIn  int64 `json:"bytesIn"`
+		BytesOut int64 `json:"bytesOut"`
 	} `json:"totals"`
 	ByOutcome map[string]int64 `json:"byOutcome"`
 	Rows      []TrafficRow     `json:"rows"`
