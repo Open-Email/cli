@@ -3,6 +3,7 @@ package cli
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Open-Email/cli/internal/coreapi"
 )
@@ -185,6 +186,34 @@ func TestInvitationWhenForATask(t *testing.T) {
 	// start reading as if it had a start.
 	if got := invitationWhen(&coreapi.MessageInvitation{DTEnd: &due}); got != "—" {
 		t.Errorf("a startless event = %q, want the dash", got)
+	}
+}
+
+// An all-day invitation's start is a DATE that core sends as midnight UTC.
+// Formatted as an instant in the reader's zone, a one-day event on the 26th
+// read "2026-11-25 16:00 → 2026-11-26 16:00" in Los Angeles. It shows its
+// dates instead, the event's last day being the one before its exclusive end.
+func TestInvitationWhenAllDay(t *testing.T) {
+	day := func(d int) *int64 {
+		sec := time.Date(2026, time.November, d, 0, 0, 0, 0, time.UTC).Unix()
+		return &sec
+	}
+	cases := []struct {
+		name string
+		inv  *coreapi.MessageInvitation
+		want string
+	}{
+		{"one-day event", &coreapi.MessageInvitation{AllDay: true, DTStart: day(26), DTEnd: day(27)}, "2026-11-26 (all day)"},
+		{"three-day event", &coreapi.MessageInvitation{AllDay: true, DTStart: day(26), DTEnd: day(29)}, "2026-11-26 → 2026-11-28 (all day)"},
+		{"yearly event", &coreapi.MessageInvitation{AllDay: true, DTStart: day(26), DTEnd: day(27), RRule: strPtr("FREQ=YEARLY")},
+			"2026-11-26 (all day)  (repeats: FREQ=YEARLY)"},
+		{"to-do with a DATE due", &coreapi.MessageInvitation{AllDay: true, Component: strPtr("VTODO"), DTStart: day(26), DTEnd: day(28)},
+			"2026-11-26 → 2026-11-28"},
+	}
+	for _, tc := range cases {
+		if got := invitationWhen(tc.inv); got != tc.want {
+			t.Errorf("%s = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 

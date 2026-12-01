@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Open-Email/cli/internal/coreapi"
 	tea "github.com/charmbracelet/bubbletea"
@@ -230,6 +231,32 @@ func TestInvWhenForATask(t *testing.T) {
 	}
 	if got := invWhen(&coreapi.MessageInvitation{DTEnd: &due}); got != "" {
 		t.Errorf("startless event = %q, want no row", got)
+	}
+}
+
+// An all-day invitation's start is a DATE that core sends as midnight UTC; as
+// an instant in the reader's zone it is the day before anywhere west of UTC.
+// The banner shows its dates, the event's last day being the one before its
+// exclusive end.
+func TestInvWhenAllDay(t *testing.T) {
+	day := func(d int) *int64 {
+		sec := time.Date(2026, time.November, d, 0, 0, 0, 0, time.UTC).Unix()
+		return &sec
+	}
+	todo := "VTODO"
+	if got := invWhen(&coreapi.MessageInvitation{AllDay: true, DTStart: day(26), DTEnd: day(27)}); got != "2026-11-26 (all day)" {
+		t.Errorf("one-day event = %q", got)
+	}
+	if got := invWhen(&coreapi.MessageInvitation{AllDay: true, DTStart: day(26), DTEnd: day(29)}); got != "2026-11-26 → 2026-11-28 (all day)" {
+		t.Errorf("three-day event = %q", got)
+	}
+	if got := invWhen(&coreapi.MessageInvitation{AllDay: true, Component: &todo, DTStart: day(26), DTEnd: day(28)}); got != "2026-11-26 → 2026-11-28" {
+		t.Errorf("to-do with a DATE due = %q", got)
+	}
+	summary := "Offsite"
+	p := loadedPane(t, &coreapi.MessageInvitation{Section: "2", Summary: &summary, AllDay: true, DTStart: day(26), DTEnd: day(27)})
+	if !strings.Contains(p.view(), "2026-11-26 (all day)") {
+		t.Errorf("the banner must show the all-day date:\n%s", p.view())
 	}
 }
 

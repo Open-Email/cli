@@ -95,6 +95,14 @@ type Account struct {
 	// field, so there is no precedence to know. Egress only — a held account
 	// still receives its mail. System-writable only.
 	SendHold *string `json:"sendHold"`
+	// VerifiedRecipientsOnly is true while the account may send only to its
+	// verified recipients (GET /accounts/:accountId/verified-recipients):
+	// addresses on its own domains, and outside addresses whose owners
+	// confirmed them. Any other outside recipient is refused 403
+	// recipient_not_verified, that recipient alone. Stamped by the vetting
+	// label (`untrusted` on, `trusted` off; system-written through POST
+	// /accounts/:accountId/plan), and false for an account never vetted.
+	VerifiedRecipientsOnly bool `json:"verifiedRecipientsOnly"`
 	// Account-tier daily caps. NIL = the platform default is in force; 0 =
 	// explicitly unlimited. Pointers because those are DIFFERENT states and
 	// collapsing them inverts the meaning in the direction that removes a bound.
@@ -237,6 +245,16 @@ type AccountSendUsage struct {
 	Creates struct {
 		Mailboxes int64  `json:"mailboxes"`
 		PerDay    *int64 `json:"perDay"`
+		// Addresses (routes) and domain onboardings in the same rolling 24h
+		// window, beside their per-day limits. A limit of nil is unenforced,
+		// and its count is then 0, since nothing is counted while the limit
+		// is off. A count of nil means core could not read it this time (the
+		// rest of the answer stands; read again), so it is a pointer: nil and
+		// 0 are different answers.
+		Addresses       *int64 `json:"addresses"`
+		AddressesPerDay *int64 `json:"addressesPerDay"`
+		Domains         *int64 `json:"domains"`
+		DomainsPerDay   *int64 `json:"domainsPerDay"`
 	} `json:"creates"`
 	WindowSeconds      int64 `json:"windowSeconds"`
 	BurstWindowSeconds int64 `json:"burstWindowSeconds"`

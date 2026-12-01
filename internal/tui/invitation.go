@@ -347,12 +347,22 @@ func invWhenLabel(inv *coreapi.MessageInvitation) string {
 // carries a deadline alone. Anchoring on the start would render its only date as
 // nothing at all. An EVENT with no start stays blank — core does not produce
 // one, and inventing a start from an end would be worse than saying nothing.
+//
+// An all-day invitation is shown as its dates, never as instants: its start is
+// a DATE that core sends as midnight UTC, which in the reader's own zone is the
+// day before anywhere west of UTC (AllDayDates).
 func invWhen(inv *coreapi.MessageInvitation) string {
 	if inv.DTStart == nil {
 		if inv.DTEnd != nil && invSubject(inv) == "Task" {
 			return fmtEpoch(*inv.DTEnd)
 		}
 		return ""
+	}
+	if dates, allDay := inv.AllDayDates(); allDay {
+		if invSubject(inv) == "Event" {
+			return dates + " (all day)"
+		}
+		return dates
 	}
 	when := fmtEpoch(*inv.DTStart)
 	if inv.DTEnd != nil {
