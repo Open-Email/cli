@@ -140,8 +140,19 @@ type AccountTraffic struct {
 	// absent means the figures cover every domain the account owns. Optional in
 	// the wire contract, hence omitempty rather than a pointer: "" and absent
 	// mean the same thing here, which is not true of the nullable fields above.
-	MailboxID        string   `json:"mailboxId,omitempty"`
-	Range            string   `json:"range"`
+	MailboxID string `json:"mailboxId,omitempty"`
+	Range     string `json:"range"`
+	// BucketSeconds is how wide each Series bucket is: 60, 300, 900, 3600 or
+	// 86400. A range has its own width (300 over 1h, 900 over 6h, 3600 over
+	// 24h, 86400 over 7d and 30d); an explicit window gets 60 when it spans an
+	// hour or less, else the width of the smallest range at least as long. A
+	// bucket's label is its start.
+	BucketSeconds int `json:"bucketSeconds"`
+	// From and To echo an explicit window core read instead of a range (ISO
+	// 8601, To exclusive), From after clamping to the retention edge. Both are
+	// absent when a range was read.
+	From             string   `json:"from,omitempty"`
+	To               string   `json:"to,omitempty"`
 	Domains          []string `json:"domains"`
 	DomainsTruncated bool     `json:"domainsTruncated"`
 	Totals           struct {

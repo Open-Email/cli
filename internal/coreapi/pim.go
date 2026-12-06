@@ -49,8 +49,11 @@ type PimCollection struct {
 	// Components: the calendar's supported primary components, VEVENT then
 	// VTODO; nil for an addressbook.
 	Components []string `json:"components"`
-	Visibility string   `json:"visibility"` // private | shared | public
-	Role       *string  `json:"role"`       // default | tasks | nil
+	// The calendar's own properties a DAV client sets and reads back, each nil
+	// while unset. See PimCalendarProperties.
+	PimCalendarProperties
+	Visibility string  `json:"visibility"` // private | shared | public
+	Role       *string `json:"role"`       // default | tasks | nil
 	// ScheduleTransp is RFC 6638 §9.1's CALDAV:schedule-calendar-transp:
 	// whether this calendar's objects count toward the OWNER's free/busy time.
 	// Never empty — §9.1 says an absent property "MUST be assumed" to be
@@ -71,6 +74,29 @@ type PimCollection struct {
 	OwnerIdentityID *string `json:"ownerIdentityId,omitempty"`
 	OwnerAddress    *string `json:"ownerAddress,omitempty"`
 	MyPermission    *string `json:"myPermission,omitempty"`
+}
+
+// PimCalendarProperties are the calendar settings a client stores on its
+// calendar and expects back as it wrote them: the same six on the owner's
+// listing (PimCollection) and a sharee's (PimSharedWithMe), which is why they
+// are one embedded struct. Each is nil when absent.
+type PimCalendarProperties struct {
+	// CalendarOrder is Apple's calendar sort position (calendar collections
+	// only).
+	CalendarOrder *string `json:"calendarOrder"`
+	// CalendarTimezone is a VCALENDAR holding exactly one VTIMEZONE, the zone
+	// core reads floating and date-only values in; nil means the UTC
+	// fallback. A read whose expansion in this zone passes 32,768 transitions
+	// or 1,000,000 iteration steps is refused 413 range_too_large.
+	CalendarTimezone *string `json:"calendarTimezone"`
+	// The default-alarm preferences, a VALARM each: for timed events, all-day
+	// events, timed tasks and date-only tasks. An empty string turns that
+	// default off; nil means none is set. Stored for the client's round trip
+	// only: core claims no default-alarm capability of its own.
+	DefaultAlarmVeventDatetime *string `json:"defaultAlarmVeventDatetime"`
+	DefaultAlarmVeventDate     *string `json:"defaultAlarmVeventDate"`
+	DefaultAlarmVtodoDatetime  *string `json:"defaultAlarmVtodoDatetime"`
+	DefaultAlarmVtodoDate      *string `json:"defaultAlarmVtodoDate"`
 }
 
 // PimTaskCounts is a collection's task census by progress: Active is what
@@ -174,6 +200,38 @@ type PimInstance struct {
 	// override included. Present only with expand=true and fields=json. An
 	// override that carries no status reports none, never the master's.
 	Scheduling *PimOccurrenceScheduling `json:"scheduling,omitempty"`
+	// AllDay is true when the occurrence's effective start is a DATE rather
+	// than a DATE-TIME, detached and RANGE overrides included. Details is the
+	// effective SUMMARY, DESCRIPTION and LOCATION (and CLASS, URL and
+	// CONFERENCE) of a detached or RANGE override. Both are present only with
+	// expand=true and fields=json.
+	AllDay  *bool                 `json:"allDay,omitempty"`
+	Details *PimOccurrenceDetails `json:"details,omitempty"`
+}
+
+// PimOccurrenceDetails is an override's effective properties
+// (PimInstance.Details). A nil field means the effective component carries
+// no value for it, and so does a nil or absent Metadata.
+type PimOccurrenceDetails struct {
+	Summary     *string                `json:"summary"`
+	Description *string                `json:"description"`
+	Location    *string                `json:"location"`
+	Metadata    *PimOccurrenceMetadata `json:"metadata,omitempty"`
+}
+
+// PimOccurrenceMetadata is the CLASS, URL and CONFERENCE values of an
+// override, when it carries any.
+type PimOccurrenceMetadata struct {
+	Classification *string                   `json:"classification"`
+	Links          []string                  `json:"links"`
+	Conferences    []PimOccurrenceConference `json:"conferences"`
+}
+
+// PimOccurrenceConference is one CONFERENCE property: its URI and its
+// FEATURE values.
+type PimOccurrenceConference struct {
+	Href     string   `json:"href"`
+	Features []string `json:"features"`
 }
 
 // PimOccurrenceScheduling is one occurrence's participants (PimInstance.Scheduling).
@@ -303,8 +361,10 @@ type PimSharedWithMe struct {
 	Description     *string  `json:"description"`
 	DescriptionLang *string  `json:"descriptionLang"` // BCP 47 tag of Description, or nil
 	Components      []string `json:"components"`      // VEVENT / VTODO; nil for an addressbook
-	SyncToken       string   `json:"syncToken"`
-	CreatedAt       int64    `json:"createdAt"`
+	// The owner's calendar properties, as on PimCollection.
+	PimCalendarProperties
+	SyncToken string `json:"syncToken"`
+	CreatedAt int64  `json:"createdAt"`
 	// The same census the owner's listing carries, so a shared task list can be
 	// badged without listing it.
 	ObjectCount int64         `json:"objectCount"`

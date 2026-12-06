@@ -81,6 +81,11 @@ type Account struct {
 	// platform default (MAX_MAILBOXES_DEFAULT), never unlimited: core has no
 	// unlimited value for this one (the column is positive-or-null).
 	MaxMailboxes *int64 `json:"maxMailboxes"`
+	// MaxDomains is how many domains the account may HOLD, aliases included.
+	// NIL and 0 both mean no limit: unlike MaxMailboxes, a nil follows no
+	// platform default. Past it, an add with the account's own key answers 403
+	// domain_limit_reached; a domain the account already holds is never refused.
+	MaxDomains *int64 `json:"maxDomains"`
 	// VerificationToken is the value this account publishes in
 	// `_openemail.<domain>` TXT to claim a domain. Per-account and stable, so it
 	// is knowable before the first domain exists. Public by construction (it
@@ -95,6 +100,13 @@ type Account struct {
 	// field, so there is no precedence to know. Egress only — a held account
 	// still receives its mail. System-writable only.
 	SendHold *string `json:"sendHold"`
+	// BillingHold is the billing tool's own hold, set with PUT
+	// /accounts/:accountId/billing-hold: "card_required" while the account must
+	// add a card and has none, nil = none. It holds sending exactly as SendHold
+	// "paused" does (429 sending_paused, the backlog deferred, forward copies
+	// not sent, receiving untouched), and it is lifted on its own: neither hold
+	// lifts the other, so an account can carry both.
+	BillingHold *string `json:"billingHold"`
 	// VerifiedRecipientsOnly is true while the account may send only to its
 	// verified recipients (GET /accounts/:accountId/verified-recipients):
 	// addresses on its own domains, and outside addresses whose owners
@@ -112,10 +124,20 @@ type Account struct {
 	// same nil/0 spelling.
 	SendMsgsPerHour  *int64 `json:"sendMsgsPerHour"`
 	SendRcptsPerHour *int64 `json:"sendRcptsPerHour"`
+	// SendRcptsPerMessage is how many recipients one message may name. NIL =
+	// no number of the plan's, only the request's own bound of 100; 0 =
+	// unlimited. Past it a send answers 403 too_many_recipients with reason
+	// "rcpts_per_message".
+	SendRcptsPerMessage *int64 `json:"sendRcptsPerMessage"`
 	// The inbound RECEIVE allowance (core migration 0048) — a platform
 	// backstop, not a plan axis: over it inbound is DEFERRED, never bounced.
 	RecvMsgsPerDay  *int64 `json:"recvMsgsPerDay"`
 	RecvBytesPerDay *int64 `json:"recvBytesPerDay"`
+	// RecvMsgsPerHour is the hourly inbound allowance across the account,
+	// counted over the preceding 60 minutes. NIL = no hourly limit (it has no
+	// platform default); 0 = unlimited. Over it inbound is deferred, never
+	// bounced.
+	RecvMsgsPerHour *int64 `json:"recvMsgsPerHour"`
 	// The account's DEFAULTS for its mailboxes' send caps (core migration
 	// 0154): a mailbox's own override, then these, then the platform number.
 	// Same nil/0 spelling.
@@ -130,9 +152,23 @@ type Account struct {
 	AddressCreatesPerDay *int64 `json:"addressCreatesPerDay"`
 	DomainCreatesPerDay  *int64 `json:"domainCreatesPerDay"`
 	// ForwardMsgsPerDay is inbound-driven EGRESS: mail leaving because a route
-	// was configured, with no local sender to charge. Its ledger is per DOMAIN,
-	// so N domains get N times this, and it never spends the send allowance.
+	// was configured, with no local sender to charge. NIL = the platform
+	// default, 0 = unlimited. Its ledger is per ACCOUNT, one that every domain
+	// of the account spends, and it never spends the send allowance.
 	ForwardMsgsPerDay *int64 `json:"forwardMsgsPerDay"`
+	// ForwardMsgsPerHour is the same egress per rolling hour, over the same
+	// account ledger. NIL = no hourly limit (it has no platform default); 0 =
+	// unlimited. It binds only while the platform's daily forwarding limit is
+	// switched on.
+	ForwardMsgsPerHour *int64 `json:"forwardMsgsPerHour"`
+	// MailboxForwardMsgsPerDay and MailboxForwardMsgsPerHour are the default
+	// for each of the account's mailboxes: how many messages a mailbox may
+	// forward itself (its forward-everything), over the mailbox's own ledger and
+	// on top of the account's. NIL = no per-mailbox limit (no platform
+	// default); 0 = unlimited. They bind only while the platform's daily
+	// forwarding limit is switched on.
+	MailboxForwardMsgsPerDay  *int64 `json:"mailboxForwardMsgsPerDay"`
+	MailboxForwardMsgsPerHour *int64 `json:"mailboxForwardMsgsPerHour"`
 	// RetentionDays is the account DEFAULT time-based age window, applied to
 	// every mailbox with no window of its own; nil = none, which is the
 	// default. Deliberately OUTSIDE the plan system, and written only through
@@ -164,6 +200,9 @@ type Account struct {
 	// our own fleets, or a billable Cloudflare custom hostname. It gates CLAIMING
 	// only — clearing it never revokes hostnames already serving clients.
 	VanityHosts bool `json:"vanityHosts"`
+	// WebmailBranding is whether this account may set webmail branding: a
+	// domain's brand name, logo or icon (OPE-393).
+	WebmailBranding bool `json:"webmailBranding"`
 	// Semantic is the PLAN GATE for meaning-based search: whether this account's
 	// mailboxes may turn it on at all. System-written only. Clearing it stops
 	// new opt-ins and darkens the semantic read routes (409
