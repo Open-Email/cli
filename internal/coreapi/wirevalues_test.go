@@ -15,7 +15,8 @@ import (
 //     in their spec's null arm says (isNullSchema, contract_test.go). A *string
 //     decodes both; a struct would refuse "paused" and fail the whole command.
 //   - The fields core added (verifiedRecipientsOnly, the traffic byte split,
-//     the address and domain create counters, allDay) come back out. A field
+//     the address and domain create counters, allDay, and since the sync to
+//     core 0094bc19 billingHold and the rest below) come back out. A field
 //     the struct lacks decodes past without an error, and is dropped from
 //     --json, which is how the gap stayed quiet.
 func TestCoreWireValuesRoundTrip(t *testing.T) {
@@ -53,6 +54,31 @@ func TestCoreWireValuesRoundTrip(t *testing.T) {
 			`"totals":{"events":5,"bytes":500,"forwarded":0,"bytesIn":400,"bytesOut":64},` +
 			`"series":[{"bucket":"2026-11-30T00:00:00Z","events":5,"bytes":500,"inbound":4,"outbound":1,"forwarded":0,"bytesIn":400,"bytesOut":64}]}`},
 		{"MessageInvitation allDay", &MessageInvitation{}, `{"allDay":true}`},
+		// Core 0094bc19: the billing tool's hold, which every account without
+		// one carries as null, and the account limits added since b672cbde.
+		{"Account billingHold", &Account{}, `{"billingHold":"card_required"}`},
+		{"Account billingHold null", &Account{}, `{"billingHold":null,"sendHold":null}`},
+		{"Account limits", &Account{}, `{"maxDomains":3,"sendRcptsPerMessage":20,` +
+			`"recvMsgsPerHour":null,"forwardMsgsPerHour":0,` +
+			`"mailboxForwardMsgsPerDay":50,"mailboxForwardMsgsPerHour":null,"webmailBranding":true}`},
+		{"DomainTraffic window", &DomainTraffic{}, `{"range":"24h","bucketSeconds":60,` +
+			`"from":"2026-12-06T08:00:00Z","to":"2026-12-06T09:00:00Z"}`},
+		{"AccountTraffic bucketSeconds", &AccountTraffic{}, `{"range":"7d","bucketSeconds":86400}`},
+		{"DomainEvents window", &DomainEvents{}, `{"from":"2026-12-06T08:00:00Z","to":"2026-12-06T09:00:00Z"}`},
+		{"DNSRecordCheck inherited DMARC", &DNSRecordCheck{}, `{"ok":true,"found":[],"policy":"reject",` +
+			`"inheritedFrom":"example.com","inheritedFound":["v=DMARC1; p=reject; sp=reject"]}`},
+		{"PimCollection calendar properties", &PimCollection{}, `{"calendarOrder":"3",` +
+			`"calendarTimezone":null,"defaultAlarmVeventDate":"","defaultAlarmVeventDatetime":"BEGIN:VALARM",` +
+			`"defaultAlarmVtodoDate":null,"defaultAlarmVtodoDatetime":null}`},
+		{"PimSharedWithMe calendar properties", &PimSharedWithMe{}, `{"calendarOrder":null,` +
+			`"calendarTimezone":"BEGIN:VCALENDAR","defaultAlarmVeventDate":null}`},
+		{"PimInstance allDay and details", &PimInstance{}, `{"allDay":true,` +
+			`"details":{"summary":"Moved","description":null,"location":"Room 2",` +
+			`"metadata":{"classification":"PRIVATE","links":["https://example.com/a"],` +
+			`"conferences":[{"href":"https://meet.example.com/x","features":["VIDEO"]}]}}}`},
+		{"ScheduledLegResult policy", &ScheduledLegResult{}, `{"status":"recipient_not_permitted",` +
+			`"source":"address_list","list":"block","pattern":"*@*"}`},
+		{"Suppression accountId", &Suppression{}, `{"reason":"complaint","accountId":"01JACCOUNT"}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

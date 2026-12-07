@@ -154,6 +154,14 @@ type DNSRecordCheck struct {
 	// p= value. A record can be published (ok) and still collect nothing.
 	ReportingToUs *bool   `json:"reportingToUs,omitempty"`
 	Policy        *string `json:"policy,omitempty"`
+	// InheritedFrom is set for DMARC when the domain publishes no record of its
+	// own and a parent does: the nearest parent with one (never a public
+	// suffix), whose record receivers apply to this domain (RFC 7489 §6.6.3).
+	// OK, Policy and ReportingToUs then describe that parent's record, Found
+	// stays empty, and InheritedFound holds the records found at
+	// `_dmarc.<InheritedFrom>`. Both are absent otherwise.
+	InheritedFrom  string   `json:"inheritedFrom,omitempty"`
+	InheritedFound []string `json:"inheritedFound,omitempty"`
 }
 
 // DomainOnboarding is POST /domains — the domain plus the records it still
@@ -243,6 +251,17 @@ type TrafficRow struct {
 type DomainTraffic struct {
 	Domain string `json:"domain"`
 	Range  string `json:"range"`
+	// BucketSeconds is how wide each Series bucket is: 60, 300, 900, 3600 or
+	// 86400. A range has its own width (300 over 1h, 900 over 6h, 3600 over
+	// 24h, 86400 over 7d and 30d); an explicit window gets 60 when it spans an
+	// hour or less, else the width of the smallest range at least as long. A
+	// bucket's label is its start.
+	BucketSeconds int `json:"bucketSeconds"`
+	// From and To echo an explicit window core read instead of a range (ISO
+	// 8601, To exclusive), From after clamping to the retention edge. Both are
+	// absent when a range was read.
+	From   string `json:"from,omitempty"`
+	To     string `json:"to,omitempty"`
 	Totals struct {
 		Events int64 `json:"events"`
 		Bytes  int64 `json:"bytes"`
@@ -333,8 +352,13 @@ type TrafficTemplate struct {
 // present only while more pages exist. Estimated is always false (this is the
 // unsampled durable record, unlike DomainTraffic).
 type DomainEvents struct {
-	Domain     string         `json:"domain"`
-	Range      string         `json:"range"`
+	Domain string `json:"domain"`
+	Range  string `json:"range"`
+	// From and To echo an explicit window core read instead of a range (ISO
+	// 8601, To exclusive), From after clamping to the retention edge. A cursor
+	// page keeps them; both are absent when a range was read.
+	From       string         `json:"from,omitempty"`
+	To         string         `json:"to,omitempty"`
 	Events     []TrafficEvent `json:"events"`
 	NextCursor *string        `json:"nextCursor,omitempty"`
 	Estimated  bool           `json:"estimated"`

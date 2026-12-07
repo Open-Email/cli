@@ -5,9 +5,13 @@ import (
 	"net/http"
 )
 
-// Suppression is one address on the deployment-global do-not-send list. Rows
-// are written by the FBL consumer from DSN/ARF reports — a hard bounce or a
-// spam complaint — and they suppress sending platform-wide, not per account.
+// Suppression is one address the platform's own evidence says not to mail.
+// Rows are written by the FBL consumer from DSN/ARF reports, a hard bounce or
+// a spam complaint. A row with no AccountID is deployment-global and refused
+// for every account; a complaint row with an AccountID blocks that sending
+// account alone. The unscoped list (ListSuppressions) returns the global rows
+// only; an account's complaints are listed with `?accountId=` (`openemail api
+// GET /suppressions --query accountId=<id>`), which this client does not wrap.
 //
 // Detail is the diagnostic snippet or ARF feedback type verbatim from the
 // report, so it is the only field that says WHY beyond the two-value Reason.
@@ -27,9 +31,15 @@ type Suppression struct {
 	EventCount       int64   `json:"eventCount"`
 	FirstEventAt     int64   `json:"firstEventAt"`
 	LastEventAt      int64   `json:"lastEventAt"`
+	// AccountID is the sending account whose complaint blocks this recipient,
+	// on an account-scoped row; absent (empty) on a deployment-global one.
+	// Optional on the wire rather than nullable, so "" and absent are one
+	// state here.
+	AccountID string `json:"accountId,omitempty"`
 }
 
-// ListSuppressions returns one page of the do-not-send list (system-only).
+// ListSuppressions returns one page of the deployment-global suppression list
+// (system-only). Account-scoped complaints are not in it; see Suppression.
 func (c *Client) ListSuppressions(ctx context.Context, limit int, cursor string) (Page[Suppression], error) {
 	var out struct {
 		Suppressions []Suppression `json:"suppressions"`

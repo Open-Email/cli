@@ -474,12 +474,23 @@ func newDomainEventsCmd(a *app) *cobra.Command {
 			domain := args[0]
 			var events []coreapi.TrafficEvent
 			next := ""
+			// Core echoes an explicit window as From and To, and a cursor page
+			// keeps them, so every page of one walk carries the same pair. The
+			// page printed below is the command's own object, not core's body,
+			// so the pair reaches --json only through these two.
+			var from, to string
+			window := func(de *coreapi.DomainEvents) {
+				if from == "" && to == "" {
+					from, to = de.From, de.To
+				}
+			}
 			if all {
 				events, err = coreapi.Depaginate(ctx, func(ctx context.Context, cur string) (coreapi.Page[coreapi.TrafficEvent], error) {
 					de, e := client.GetDomainEvents(ctx, domain, rng, outcome, source, limit, cur)
 					if e != nil {
 						return coreapi.Page[coreapi.TrafficEvent]{}, e
 					}
+					window(de)
 					return coreapi.Page[coreapi.TrafficEvent]{Items: de.Events, NextCursor: strOr(de.NextCursor, "")}, nil
 				})
 			} else {
@@ -487,12 +498,21 @@ func newDomainEventsCmd(a *app) *cobra.Command {
 				de, err = client.GetDomainEvents(ctx, domain, rng, outcome, source, limit, cursor)
 				if err == nil {
 					events, next = de.Events, strOr(de.NextCursor, "")
+					window(de)
 				}
 			}
 			if err != nil {
 				return err
 			}
-			a.out.Emit(map[string]any{"events": events, "nextCursor": next}, func(w io.Writer) {
+			page := map[string]any{"events": events, "nextCursor": next}
+			// Absent when a range was read, as core sends them.
+			if from != "" {
+				page["from"] = from
+			}
+			if to != "" {
+				page["to"] = to
+			}
+			a.out.Emit(page, func(w io.Writer) {
 				rows := make([][]string, 0, len(events))
 				for _, e := range events {
 					rows = append(rows, []string{
