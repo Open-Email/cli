@@ -3185,7 +3185,7 @@
             "type": "string"
           },
           "source": {
-            "description": "Where this credential was made: 'console' (the console), 'cli' (the CLI), 'mcp' (the MCP server's mint tool) or 'app' (an app authorized in the browser), or null for one made straight through the API and for every credential made before core kept a source. Display metadata only — its minter set it, so nothing authorizes on it; it lets a list say where each credential came from without matching on a name the owner can change.",
+            "description": "Where this credential was made: 'console' (the console), 'cli' (the CLI), 'mcp' (an AI agent's own mint) or 'app' (an app authorized in the browser), or null for one made straight through the API and for every credential made before core kept a source. Display metadata only — its minter set it, so nothing authorizes on it; it lets a list say where each credential came from without matching on a name the owner can change.",
             "enum": [
               "console",
               "cli",
@@ -23706,7 +23706,7 @@
                         "type": "string"
                       },
                       "source": {
-                        "description": "Display metadata for where this credential is made: 'console' (the console), 'cli' (the CLI), 'mcp' (the MCP server's mint tool) or 'app' (an app authorized in the browser). NEVER an authorization input — the minter sets it, so nothing may branch on it; it exists so a credentials list can say where each one came from without matching on a name the owner can change. Omit it for a credential made straight through the API, which names none",
+                        "description": "Display metadata for where this credential is made: 'console' (the console), 'cli' (the CLI), 'mcp' (an AI agent's own mint) or 'app' (an app authorized in the browser). NEVER an authorization input — the minter sets it, so nothing may branch on it; it exists so a credentials list can say where each one came from without matching on a name the owner can change. Omit it for a credential made straight through the API, which names none",
                         "enum": [
                           "console",
                           "cli",
@@ -23774,7 +23774,7 @@
                         "type": "string"
                       },
                       "source": {
-                        "description": "Display metadata for where this credential is made: 'console' (the console), 'cli' (the CLI), 'mcp' (the MCP server's mint tool) or 'app' (an app authorized in the browser). NEVER an authorization input — the minter sets it, so nothing may branch on it; it exists so a credentials list can say where each one came from without matching on a name the owner can change. Omit it for a credential made straight through the API, which names none",
+                        "description": "Display metadata for where this credential is made: 'console' (the console), 'cli' (the CLI), 'mcp' (an AI agent's own mint) or 'app' (an app authorized in the browser). NEVER an authorization input — the minter sets it, so nothing may branch on it; it exists so a credentials list can say where each one came from without matching on a name the owner can change. Omit it for a credential made straight through the API, which names none",
                         "enum": [
                           "console",
                           "cli",
