@@ -27,6 +27,11 @@ type Credential struct {
 	// permit. Null means it carries none of its own, which is not the same as
 	// an empty list (nobody), so this stays a nil-able slice.
 	PermittedRecipients []string `json:"permittedRecipients"`
+	// Source says where the credential was made (core migration 0173):
+	// "console", "cli", "mcp" or "app", or nil for one made straight through
+	// the API, or before core kept it. Display metadata its minter set, never
+	// an authorization input; modelled so the wire shape is complete.
+	Source *string `json:"source"`
 }
 
 // CreatedCredential is the create response; Token is the one-time plaintext,
@@ -51,6 +56,11 @@ type CreatedCredential struct {
 	// permit. Null means it carries none of its own, which is not the same as
 	// an empty list (nobody), so this stays a nil-able slice.
 	PermittedRecipients []string `json:"permittedRecipients"`
+	// Source says where the credential was made (core migration 0173):
+	// "console", "cli", "mcp" or "app", or nil for one made straight through
+	// the API, or before core kept it. Display metadata its minter set, never
+	// an authorization input; modelled so the wire shape is complete.
+	Source *string `json:"source"`
 }
 
 // CredentialCreateInput is the POST body. Kind is "password" (requires Password)
