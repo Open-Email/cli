@@ -16,7 +16,7 @@ export OPENEMAIL_API_URL
 # passes `.core`).
 CORE_DIR ?= ../core
 
-.PHONY: build install test vet fmt lint tidy clean snapshot sync-spec sync-spec-check integration live completions help
+.PHONY: build install test vet fmt lint tidy clean snapshot sync-spec sync-spec-check integration live completions reference help
 
 build: ## Build the binary into ./bin
 	go build -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/openemail
@@ -68,6 +68,10 @@ sync-spec-check: ## Verify the vendored snapshot still matches core's ($(CORE_DI
 	@cmp -s $(CORE_DIR)/openapi.snapshot.json ./openapi.snapshot.json || { \
 		echo "vendored openapi.snapshot.json is out of date with $(CORE_DIR). Run 'make sync-spec'."; exit 1; }
 	@echo "vendored openapi.snapshot.json is up to date (pinned core ref: $$(cat CORE_REF 2>/dev/null || echo none))"
+
+reference: ## Write docs/reference.json, the command tree the website's CLI pages are written from
+	go test ./internal/cli -run TestReferenceIsCurrent -count=1 -update-reference
+	@echo "wrote docs/reference.json"
 
 completions: build ## Generate shell completions into ./completions
 	@mkdir -p completions
