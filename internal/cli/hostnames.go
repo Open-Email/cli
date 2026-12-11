@@ -131,7 +131,7 @@ func newHostnamesDeleteCmd(a *app) *cobra.Command {
 		Short: "Release a service's vanity hostname",
 		Long: "Release the hostname claimed for one service. For webmail and dav this also removes the " +
 			"Cloudflare custom hostname, and the command FAILS if that removal fails — leaving a " +
-			"hostname serving a domain we no longer host would be worse than a retryable error.",
+			"hostname serving a domain OpenEmail no longer hosts would be worse than a retryable error.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			service := strings.ToLower(args[1])

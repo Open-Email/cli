@@ -181,5 +181,8 @@ CI runs the full CLI suite on Linux and the credential suite on Windows.
 [Live tests](test/live/README.md) run against a deployed OpenEmail server;
 [release instructions](docs/RELEASING.md) cover publishing a new version.
 
-When commands or defaults change, update their help and the relevant guide. Keep
-this README focused on setup and common tasks.
+When commands or defaults change, update their help and the relevant guide, and
+run `make reference`: it writes [docs/reference.json](docs/reference.json), the
+command tree the website's CLI pages are written from (every command a person
+can run; `admin` and hidden commands are left out), and the tests fail while it
+is stale. Keep this README focused on setup and common tasks.

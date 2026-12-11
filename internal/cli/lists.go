@@ -47,7 +47,7 @@ func newListsCmd(a *app) *cobra.Command {
 			"`*@acme.example`), `sales-*@acme.example`, and `@.acme.example` for the\n" +
 			"domain AND its subdomains. `*@*` is everyone, on block lists only: the\n" +
 			"floor of \"block all, allow some\", consulted only when no named entry at\n" +
-			"any scope matched, so an allow anywhere beats it. \"Mail only our own\n" +
+			"any scope matched, so an allow anywhere beats it. \"Mail only your own\n" +
 			"domain\" is a block list holding `*@*` plus an allow list holding\n" +
 			"`@acme.example`, both at that domain's scope.\n\n" +
 			"Signed in with a mailbox app password (`-m`), you can change that\n" +

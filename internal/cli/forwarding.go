@@ -172,7 +172,7 @@ func newForwardingAddCmd(a *app) *cobra.Command {
 		Short: "Name a destination and mail it a confirmation code",
 		Long: "Mails the address an eight-character code, good for 24 hours. Nothing is\n" +
 			"forwarded until you confirm it with `openemail forwarding verify`.\n\n" +
-			"It has to be ONE person's address. An address we host that reaches several —\n" +
+			"It has to be ONE person's address. An address OpenEmail hosts that reaches several —\n" +
 			"a group, an alias, a webhook, a route that forwards on again — is refused\n" +
 			"(`destination_fans_out`): nobody there can answer the code on the others'\n" +
 			"behalf, and the disable link in every forwarded message would stop this\n" +
