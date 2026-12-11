@@ -147,7 +147,7 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 			"--send-only creates a SEND-ONLY domain: its mailboxes stay with another provider and only sending " +
 			"moves here. The platform then treats the domain as external for delivery (mail from your own " +
 			"mailboxes to it is relayed to its MX like any other address, group members there are forwards), " +
-			"the MX record is left out of the DNS checklist, and mail reaching our MX for it directly is refused. " +
+			"the MX record is left out of the DNS checklist, and mail reaching OpenEmail's MX for it directly is refused. " +
 			"Flip it later with `domains update --send-only=false`.\n\n" +
 			"System keys must choose ownership explicitly: --account <id> for a tenant domain, or " +
 			"--platform for a platform domain owned by no account (operator-only; invisible to every tenant). " +
@@ -214,7 +214,7 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&enabled, "enabled", true, "domain is enabled")
 	cmd.Flags().BoolVar(&sendVerified, "send-verified", false, "(system keys) mark the send records as already proven — for a platform domain that never onboards; account keys earn it from DNS and this flag is ignored")
-	cmd.Flags().BoolVar(&sendOnly, "send-only", false, "SEND-ONLY domain: mailboxes stay with another provider, only sending moves here — the platform relays mail for it to its own MX, asks for no MX record, and refuses mail reaching our MX for it")
+	cmd.Flags().BoolVar(&sendOnly, "send-only", false, "SEND-ONLY domain: mailboxes stay with another provider, only sending moves here — the platform relays mail for it to its own MX, asks for no MX record, and refuses mail reaching OpenEmail's MX for it")
 	cmd.Flags().BoolVar(&receiveOnly, "receive-only", false, "RECEIVE-ONLY domain: mail arrives here, outbound goes through another provider — the bounce and DKIM records leave the DNS checklist and the verdict, and sending is never activated. Mutually exclusive with --send-only")
 	cmd.Flags().BoolVar(&fbl, "fbl", false, "FBL ingestion domain (parses DSN/ARF reports; mutually exclusive with alias)")
 	cmd.Flags().BoolVar(&dmarc, "dmarc", false, "DMARC report-ingestion domain: swallows every local part and parses arriving aggregate (RUA) reports — NOT the _dmarc DNS record")

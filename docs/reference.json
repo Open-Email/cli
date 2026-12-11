@@ -2422,7 +2422,7 @@
           "path": "openemail domains create",
           "usage": "openemail domains create <domain> [flags]",
           "short": "Create a domain",
-          "long": "Create a domain. Booleans default to core's values when omitted (enabled true; send-only/fbl/dmarc false); pass e.g. --send-only or --enabled=false to override.\n\nSending is EARNED, not set: publish the bounce and DKIM records and re-run this command. --send-verified is the operator override for a platform domain that never onboards (system keys only; ignored for account keys).\n\n--send-only creates a SEND-ONLY domain: its mailboxes stay with another provider and only sending moves here. The platform then treats the domain as external for delivery (mail from your own mailboxes to it is relayed to its MX like any other address, group members there are forwards), the MX record is left out of the DNS checklist, and mail reaching our MX for it directly is refused. Flip it later with `domains update --send-only=false`.\n\nSystem keys must choose ownership explicitly: --account <id> for a tenant domain, or --platform for a platform domain owned by no account (operator-only; invisible to every tenant). Account keys need neither — they always own what they create.",
+          "long": "Create a domain. Booleans default to core's values when omitted (enabled true; send-only/fbl/dmarc false); pass e.g. --send-only or --enabled=false to override.\n\nSending is EARNED, not set: publish the bounce and DKIM records and re-run this command. --send-verified is the operator override for a platform domain that never onboards (system keys only; ignored for account keys).\n\n--send-only creates a SEND-ONLY domain: its mailboxes stay with another provider and only sending moves here. The platform then treats the domain as external for delivery (mail from your own mailboxes to it is relayed to its MX like any other address, group members there are forwards), the MX record is left out of the DNS checklist, and mail reaching OpenEmail's MX for it directly is refused. Flip it later with `domains update --send-only=false`.\n\nSystem keys must choose ownership explicitly: --account <id> for a tenant domain, or --platform for a platform domain owned by no account (operator-only; invisible to every tenant). Account keys need neither — they always own what they create.",
           "flags": [
             {
               "name": "alias-of",
@@ -2469,7 +2469,7 @@
             {
               "name": "send-only",
               "type": "bool",
-              "usage": "SEND-ONLY domain: mailboxes stay with another provider, only sending moves here — the platform relays mail for it to its own MX, asks for no MX record, and refuses mail reaching our MX for it"
+              "usage": "SEND-ONLY domain: mailboxes stay with another provider, only sending moves here — the platform relays mail for it to its own MX, asks for no MX record, and refuses mail reaching OpenEmail's MX for it"
             },
             {
               "name": "subaddressing",
@@ -2501,7 +2501,7 @@
           "path": "openemail domains dmarc",
           "usage": "openemail domains dmarc <domain> [flags]",
           "short": "DMARC readiness for a domain: can it move to p=quarantine or p=reject?",
-          "long": "Summarize the DMARC aggregate (RUA) reports other receivers sent about this domain: authentication totals, a conservative enforcement-readiness verdict with the blockers behind it, and the busiest sending sources.\n\nReadiness is deliberately pessimistic — a false \"ready\" costs real mail — so thin data, a short observed window, or any material volume of unattributable failure all block. Sources are classified using this platform's own DKIM selectors, so mail we relayed is recognized as yours.\n\nThis reads ingested reports; it does not check the domain's _dmarc DNS record.",
+          "long": "Summarize the DMARC aggregate (RUA) reports other receivers sent about this domain: authentication totals, a conservative enforcement-readiness verdict with the blockers behind it, and the busiest sending sources.\n\nReadiness is deliberately pessimistic — a false \"ready\" costs real mail — so thin data, a short observed window, or any material volume of unattributable failure all block. Sources are classified using this platform's own DKIM selectors, so mail OpenEmail relayed is recognized as yours.\n\nThis reads ingested reports; it does not check the domain's _dmarc DNS record.",
           "flags": [
             {
               "name": "range",
@@ -2540,7 +2540,7 @@
           "path": "openemail domains dmarc-sources",
           "usage": "openemail domains dmarc-sources <domain> [flags]",
           "short": "Every source IP seen sending as a domain, classified platform / aligned / unaligned",
-          "long": "List every sending source other receivers reported for this domain over the window, busiest first, with its DMARC pass rate and SPF/DKIM detail.\n\nUnaligned sources are listed first and called out: they are neither ours nor passing, and they are the reason a domain cannot reach enforcement. Each one is either a legitimate sender nobody remembered (a CRM, a ticketing tool) or a spoofer — identify it before tightening the policy.",
+          "long": "List every sending source other receivers reported for this domain over the window, busiest first, with its DMARC pass rate and SPF/DKIM detail.\n\nUnaligned sources are listed first and called out: they are neither OpenEmail's nor passing, and they are the reason a domain cannot reach enforcement. Each one is either a legitimate sender nobody remembered (a CRM, a ticketing tool) or a spoofer — identify it before tightening the policy.",
           "flags": [
             {
               "name": "limit",
@@ -2644,7 +2644,7 @@
               "path": "openemail domains hostnames delete",
               "usage": "openemail domains hostnames delete <domain> <service>",
               "short": "Release a service's vanity hostname",
-              "long": "Release the hostname claimed for one service. For webmail and dav this also removes the Cloudflare custom hostname, and the command FAILS if that removal fails — leaving a hostname serving a domain we no longer host would be worse than a retryable error."
+              "long": "Release the hostname claimed for one service. For webmail and dav this also removes the Cloudflare custom hostname, and the command FAILS if that removal fails — leaving a hostname serving a domain OpenEmail no longer hosts would be worse than a retryable error."
             },
             {
               "name": "list",
@@ -2883,7 +2883,7 @@
           "path": "openemail forwarding add",
           "usage": "openemail forwarding add <address>",
           "short": "Name a destination and mail it a confirmation code",
-          "long": "Mails the address an eight-character code, good for 24 hours. Nothing is\nforwarded until you confirm it with `openemail forwarding verify`.\n\nIt has to be ONE person's address. An address we host that reaches several —\na group, an alias, a webhook, a route that forwards on again — is refused\n(`destination_fans_out`): nobody there can answer the code on the others'\nbehalf, and the disable link in every forwarded message would stop this\nmailbox's forwarding for whoever clicked it first.\n\nRe-running this for an address that already exists mails a FRESH code rather\nthan refusing, so it is also how you resend an expired one and how you\nre-prove a destination the recipient stopped. There is a limit on how much\nof that a mailbox may do in a day; past it this answers 429 and the fix is\nto wait, not to try another address.",
+          "long": "Mails the address an eight-character code, good for 24 hours. Nothing is\nforwarded until you confirm it with `openemail forwarding verify`.\n\nIt has to be ONE person's address. An address OpenEmail hosts that reaches several —\na group, an alias, a webhook, a route that forwards on again — is refused\n(`destination_fans_out`): nobody there can answer the code on the others'\nbehalf, and the disable link in every forwarded message would stop this\nmailbox's forwarding for whoever clicked it first.\n\nRe-running this for an address that already exists mails a FRESH code rather\nthan refusing, so it is also how you resend an expired one and how you\nre-prove a destination the recipient stopped. There is a limit on how much\nof that a mailbox may do in a day; past it this answers 429 and the fix is\nto wait, not to try another address.",
           "inheritedFlags": [
             {
               "name": "mailbox",
@@ -3328,7 +3328,7 @@
       ],
       "group": "filtering",
       "short": "Allow/block lists for senders and recipients",
-      "long": "Named lists of address patterns, each binding one scope (this account, one\nof its domains, or one mailbox) in one direction:\n\n  inbound  block   refuse mail from these senders (a 550 in session — never\n                   a silent drop, so the sender learns)\n  inbound  allow   accept them past a broader block AND past the spam\n                   filter (the score is still recorded)\n  outbound block   never mail these recipients\n  outbound allow   exempt one recipient from a broader block — an allow\n                   NEVER restricts who you may mail\n\nPrecedence is by scope, not by list: mailbox beats domain beats account,\nand within one scope an allow beats a block. Lists at the same scope are a\nunion, so a new list can never reorder the ones you already have.\n\nPatterns: `jo@acme.example`, `@acme.example` (any local part — stored\n`*@acme.example`), `sales-*@acme.example`, and `@.acme.example` for the\ndomain AND its subdomains. `*@*` is everyone, on block lists only: the\nfloor of \"block all, allow some\", consulted only when no named entry at\nany scope matched, so an allow anywhere beats it. \"Mail only our own\ndomain\" is a block list holding `*@*` plus an allow list holding\n`@acme.example`, both at that domain's scope.\n\nSigned in with a mailbox app password (`-m`), you can change that\nmailbox's inbound lists; outbound lists are the account's to change, so\na mailbox can read and check them but not lift or remove them.\n\n`openemail do-not-send` is a shortcut for the account-wide outbound block\nlist; use it unless you need the other three combinations.",
+      "long": "Named lists of address patterns, each binding one scope (this account, one\nof its domains, or one mailbox) in one direction:\n\n  inbound  block   refuse mail from these senders (a 550 in session — never\n                   a silent drop, so the sender learns)\n  inbound  allow   accept them past a broader block AND past the spam\n                   filter (the score is still recorded)\n  outbound block   never mail these recipients\n  outbound allow   exempt one recipient from a broader block — an allow\n                   NEVER restricts who you may mail\n\nPrecedence is by scope, not by list: mailbox beats domain beats account,\nand within one scope an allow beats a block. Lists at the same scope are a\nunion, so a new list can never reorder the ones you already have.\n\nPatterns: `jo@acme.example`, `@acme.example` (any local part — stored\n`*@acme.example`), `sales-*@acme.example`, and `@.acme.example` for the\ndomain AND its subdomains. `*@*` is everyone, on block lists only: the\nfloor of \"block all, allow some\", consulted only when no named entry at\nany scope matched, so an allow anywhere beats it. \"Mail only your own\ndomain\" is a block list holding `*@*` plus an allow list holding\n`@acme.example`, both at that domain's scope.\n\nSigned in with a mailbox app password (`-m`), you can change that\nmailbox's inbound lists; outbound lists are the account's to change, so\na mailbox can read and check them but not lift or remove them.\n\n`openemail do-not-send` is a shortcut for the account-wide outbound block\nlist; use it unless you need the other three combinations.",
       "commands": [
         {
           "name": "add",

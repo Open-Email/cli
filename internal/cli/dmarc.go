@@ -55,7 +55,7 @@ func newDomainDmarcCmd(a *app) *cobra.Command {
 			"and the busiest sending sources.\n\n" +
 			"Readiness is deliberately pessimistic — a false \"ready\" costs real mail — so thin data, a short " +
 			"observed window, or any material volume of unattributable failure all block. Sources are classified " +
-			"using this platform's own DKIM selectors, so mail we relayed is recognized as yours.\n\n" +
+			"using this platform's own DKIM selectors, so mail OpenEmail relayed is recognized as yours.\n\n" +
 			"This reads ingested reports; it does not check the domain's _dmarc DNS record.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -88,7 +88,7 @@ func newDomainDmarcSourcesCmd(a *app) *cobra.Command {
 		Short: "Every source IP seen sending as a domain, classified platform / aligned / unaligned",
 		Long: "List every sending source other receivers reported for this domain over the window, busiest first, " +
 			"with its DMARC pass rate and SPF/DKIM detail.\n\n" +
-			"Unaligned sources are listed first and called out: they are neither ours nor passing, and they are the " +
+			"Unaligned sources are listed first and called out: they are neither OpenEmail's nor passing, and they are the " +
 			"reason a domain cannot reach enforcement. Each one is either a legitimate sender nobody remembered " +
 			"(a CRM, a ticketing tool) or a spoofer — identify it before tightening the policy.",
 		Args: cobra.ExactArgs(1),
