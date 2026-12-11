@@ -44,7 +44,7 @@ clean: ## Remove build artifacts
 snapshot: ## Dry-run a full goreleaser build (needs goreleaser installed)
 	goreleaser release --snapshot --clean
 
-release: ## Cut a release: make release VERSION=v0.2.1 [MESSAGE="..."]
+release: ## Cut a release, raising the minor: make release VERSION=v0.9.0 [MESSAGE="..."]
 	@test -n "$(VERSION)" || { echo "usage: make release VERSION=vX.Y.Z [MESSAGE=\"...\"]"; exit 1; }
 	./scripts/release.sh $(VERSION) $(if $(MESSAGE),-m "$(MESSAGE)")
 

@@ -1,7 +1,7 @@
 # Releasing
 
 ```
-make release VERSION=v0.2.1
+make release VERSION=v0.9.0
 ```
 
 That is the whole procedure. Everything below is why it has the shape it does —
@@ -89,8 +89,10 @@ and not a published CLI.
 needs bumping — `openemail version` reports whatever was tagged. Untagged local
 builds report `0.1.0-dev`.
 
-Under 0.x, a new user-visible capability is a minor bump (browser login was
-`v0.1.1 → v0.2.0`); fixes are patches.
+Every release raises the minor, a fix as a feature, and never the patch:
+`v0.8.0`, then `v0.9.0`, never `v0.8.1` (openemail's rule for every release,
+Benjamin's call of 2026-12-11, Open-Email/openemail#1436). The tags made before
+it keep their patches (`v0.7.1`).
 
 ## Dry run
 
