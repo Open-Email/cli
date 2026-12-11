@@ -17,6 +17,10 @@ type DNSStatus struct {
 	// Present only for a domain with JMAP autodiscovery enabled — the SRV
 	// record is not offered otherwise, so there is no verdict to report.
 	JMAP *bool `json:"jmap,omitempty"`
+	// Subdomains: whether the `*.<domain>` MX record points at the platform,
+	// for subdomain addressing. Absent when no such record is published;
+	// recommended, never required, so it never decides the domain's verdict.
+	Subdomains *bool `json:"subdomains,omitempty"`
 	// Same rule for the RFC 6764 CalDAV/CardDAV records (the dav flag).
 	DAV *bool `json:"dav,omitempty"`
 }
@@ -73,6 +77,10 @@ type Domain struct {
 	// migration 0068, default true) — `alice+x@` reaches `alice@` and the
 	// `alice+*@` sender family is permitted. Owner-writable in both directions.
 	Subaddressing bool `json:"subaddressing"`
+	// SubdomainAddressing (default false): mail to `anything@john.<domain>`,
+	// for a subdomain with no domain of its own, reaches this domain's routes
+	// as `john+anything@<domain>` would. Owner-writable.
+	SubdomainAddressing bool `json:"subdomainAddressing"`
 	// SRS: this domain's SRS0=/SRS1= local-part NAMESPACE is the platform's
 	// forwarding bounce-return path (core migration 0043). System-managed and
 	// shape-gated — every local part outside the namespace routes normally, so

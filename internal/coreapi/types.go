@@ -30,6 +30,12 @@ type APIKey struct {
 	// login minted, null otherwise. Display metadata: the minting caller sets
 	// it, so nothing may authorize on it.
 	Kind *string `json:"kind"`
+	// Rights (core migration 0175) are the rights the key was minted with, in
+	// core's order (routing, sharing, credentials, filters, templates); nil for
+	// a key minted without rights, which holds every right. A key with rights
+	// is a delegate: it changes only what they name, and core refuses it the
+	// rest (403 credential_rights).
+	Rights []string `json:"rights"`
 	// Domains is the key's DOMAIN SCOPE (core migration 0078), sorted — ABSENT
 	// for an unscoped key, which is every key minted before 0078 and every key
 	// minted without one. Nil therefore means "the whole account", and that
@@ -60,6 +66,10 @@ type CreatedAPIKey struct {
 	// got without re-reading the key: see APIKey.Kind and APIKey.IdleTTLS.
 	Kind     *string `json:"kind"`
 	IdleTTLS *int64  `json:"idleTtlS"`
+	// The rights core recorded for the new key (core migration 0175),
+	// normalized: nil when it was minted without rights, holding every right;
+	// an empty list is a key with no right at all.
+	Rights []string `json:"rights"`
 	// The domain scope core actually RECORDED (core migration 0078), sorted and
 	// normalized. This is the echo `CreateAPIKey` documents: nil after asking
 	// for a scope means the key was minted UNSCOPED and must not be used.
