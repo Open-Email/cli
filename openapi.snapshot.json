@@ -1894,6 +1894,20 @@
               "null"
             ]
           },
+          "rights": {
+            "description": "The rights this key was minted with (routing, sharing, credentials, filters, templates), in that order; ABSENT for a key holding every right. A key minted with rights is a delegate: it changes only the surfaces its rights name, and never deletes its account or a mailbox, hands out or loosens a way in with no bound (a password, recovery, a security key, a full app password), destroys anything with no undo window or by retention, or reaches JMAP; anything else answers 403 credential_rights naming what it needs. An EMPTY list is a delegate with no right at all, the key an agent should hold, and also how the listing shows a stored value core cannot read (a hand-edited row), which refuses to authenticate.",
+            "items": {
+              "enum": [
+                "routing",
+                "sharing",
+                "credentials",
+                "filters",
+                "templates"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "role": {
             "description": "Key role ('system' or 'account')",
             "type": "string"
@@ -1967,6 +1981,20 @@
           "name": {
             "description": "Descriptive name for the API key",
             "type": "string"
+          },
+          "rights": {
+            "description": "The rights this key was minted with, normalized (deduplicated, in the order routing, sharing, credentials, filters, templates); ABSENT when the key was minted without rights, holding every right. An empty list is a key with no right at all. A minter that asked for rights and does not see them echoed here is talking to a core that predates the feature and must treat the key as mis-minted (revoke it): core strips unknown request keys.",
+            "items": {
+              "enum": [
+                "routing",
+                "sharing",
+                "credentials",
+                "filters",
+                "templates"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           },
           "role": {
             "description": "Key role ('system' or 'account')",
@@ -2835,7 +2863,7 @@
                 "type": "null"
               }
             ],
-            "description": "HTML body part, or null if message has no HTML"
+            "description": "HTML body part, or null if message has no HTML or the `bodies` form left it out"
           },
           "text": {
             "anyOf": [
@@ -2846,7 +2874,7 @@
                 "type": "null"
               }
             ],
-            "description": "Plain-text body part, or null if message has no plain text"
+            "description": "Plain-text body part, or null if message has no plain text or the `bodies` form left it out"
           }
         },
         "required": [
@@ -4305,7 +4333,7 @@
             "type": "array"
           },
           "kind": {
-            "description": "Record category",
+            "description": "Record category. `subdomains` is the `*.<domain>` MX record subdomain addressing receives through: offered only while routing would map the domain's subdomains (the domain, or its canonical domain, has `subdomainAddressing` on, and neither is a platform domain or flagged srs, fbl or dmarc) and the deployment has subdomain addressing enabled, never to a send-only domain. A name that has records of its own or below it (`www`, `mail`) is not covered by the wildcard and needs its own MX; a wildcard CNAME cannot sit beside it",
             "enum": [
               "ownership",
               "mx",
@@ -4313,7 +4341,8 @@
               "dkim",
               "dmarc",
               "jmap",
-              "dav"
+              "dav",
+              "subdomains"
             ],
             "type": "string"
           },
@@ -4438,6 +4467,10 @@
           },
           "spf": {
             "description": "True if SPF TXT record is correctly configured",
+            "type": "boolean"
+          },
+          "subdomains": {
+            "description": "True if the `*.<domain>` MX record points at our MX (while routing would map the domain's subdomains, and the deployment offers it). Absent when the current record set has no such record, a cached answer included. Recommended, never required: a subdomain whose own records point here, or that has MX records of its own, does not need it",
             "type": "boolean"
           }
         },
@@ -4576,6 +4609,10 @@
             "description": "Whether `+` is a tag delimiter on this domain (default true): mail to `alice+anything@` reaches `alice@`, and `alice+*@` is a permitted sender family. False makes `+` an ordinary character — no stripping, no tag recorded, no `+*` family advertised",
             "type": "boolean"
           },
+          "subdomainAddressing": {
+            "description": "Subdomain addressing (default false): mail to `anything@john.<domain>`, for a subdomain with no domain of its own here, reaches this domain's routes exactly as `john+anything@<domain>` would, so `john@` receives it when `subaddressing` is on. Turning it on claims every subdomain without a domain of its own: a catch-all catches every one of them. The recipient always sees the address the mail was sent to. Receive-only: never a sender or a login. Read from the canonical domain: inert on an alias, and never in force on a platform domain or beside srs, fbl or dmarc",
+            "type": "boolean"
+          },
           "unicodeName": {
             "description": "The Unicode presentation of the domain: `domainToUnicode` of the stored A-label, equal to `domain` when it is pure ASCII. A display form only - never an identifier; DNS instructions and all routing use `domain`",
             "type": "string"
@@ -4610,6 +4647,7 @@
           "dav",
           "itip",
           "subaddressing",
+          "subdomainAddressing",
           "srs",
           "dnsStatus",
           "dnsCheckedAt",
@@ -14724,7 +14762,7 @@
             "$ref": "#/components/schemas/SemanticCoverage"
           },
           "fused": {
-            "description": "True when the lexical (BM25) ranking was fused in by reciprocal rank (hybrid): the default, and FORCED whenever a filter the mailbox's own store applies, such as `label`, is given, because the semantic candidate list is bounded at 100 before that filter and a narrow scope would otherwise starve",
+            "description": "True when the lexical (BM25) ranking was fused in by reciprocal rank (hybrid): the default, and FORCED whenever a filter the mailbox's own store applies (`label`, `hasFlags`, `notFlags`) is given, because the semantic candidate list is bounded at 100 before that filter and a narrow scope would otherwise starve",
             "type": "boolean"
           },
           "nextCursor": {
@@ -14738,7 +14776,7 @@
             "type": "array"
           },
           "scoped": {
-            "description": "Present when a post-filter (`label`) narrowed a candidate list that is bounded at 100 before filtering: the semantic half may have missed matches that rank past 100; the fused lexical half is what keeps the answer honest",
+            "description": "Present when a post-filter (`label`, `hasFlags`, `notFlags`) narrowed a candidate list that is bounded at 100 before filtering: the semantic half may have missed matches that rank past 100; the fused lexical half is what keeps the answer honest",
             "enum": [
               "candidate-bounded"
             ],
@@ -18541,6 +18579,20 @@
           "permittedRecipients": {
             "description": "A mailbox credential's OWN outbound recipient allowlist — exact addresses and `*@domain` wildcards, INTERSECTED with the identity's at every submission site, so this list is a bound and not a promise that everything in it is deliverable. ABSENT when this credential carries no list of its own (the `domains` convention), which is not the same fact as `[]`: an empty array is a credential permitted to send to NOBODY. Here so an agent door learns its correspondents up front instead of discovering them as a per-recipient `recipient_not_permitted`",
             "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rights": {
+            "description": "An account key's rights, in the order routing, sharing, credentials, filters, templates — ABSENT for a key minted without rights, which holds every right, and for every other credential kind. Present, this key is a delegate: it changes only the surfaces these rights name, and never deletes its account or a mailbox, hands out or loosens a way in with no bound, destroys anything with no undo window or by retention, or reaches JMAP; a call outside that answers 403 credential_rights naming what it needs. An EMPTY list is a delegate with no right at all. Here so an agent door learns up front what it may change, and a tool server offers a held operation only to a key whose rights name it — absence is NOT a grant made on purpose.",
+            "items": {
+              "enum": [
+                "routing",
+                "sharing",
+                "credentials",
+                "filters",
+                "templates"
+              ],
               "type": "string"
             },
             "type": "array"
@@ -23242,6 +23294,24 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "rights": {
+                    "description": "Mint a DELEGATE: a key that may change only the surfaces these rights name. 'routing': where mail goes (forwarding, filter rules and Sieve, the vacation reply, a route to anything but a mailbox, a route or pattern removed, a group's members, patterns, webhooks, verified recipients, a mailbox's primary address, preferences and restore, a domain's delivery switches or an alias domain's removal). 'sharing': who reads (mailbox shares, a calendar or address book's sharing and visibility, feed links, a copy into another mailbox). 'credentials': a way in that stays bounded (API keys narrower than this one, app passwords below full, a credential revoked, POP3 pickups, a recovery address removed, a mailbox suspended). 'filters': what mail is let in (allow and block lists, spam filtering, a receive hold, discarding what arrives, contacts, which pass the spam filter). 'templates': what the account's programs send (prepared emails). An EMPTY list is a delegate with no right at all, which still reads everything, files and sends mail, manages domains and makes mailboxes and aliases: the key to hand an agent. Whatever its rights, a delegate is refused deleting or restoring its account; deleting a mailbox, whose routes, lists, shares and credentials no restore brings back; a way in with no bound or its loosening (a password, recovery, the recovery policy, a security key added or removed, a full app password, a suspension lifted); destroying anything with no undo window or by retention (a purge, emptying Recently deleted, a retention window); and JMAP. A refused call answers 403 credential_rights naming what it needs. Omit (or send null) for a key holding every right, as every key did before rights existed. A delegate mints only a delegate, with rights it holds (403 rights_required, rights_not_held). Refused on system keys (400 system_key_unbindable); fixed for the key's life (revoke and re-mint to change).",
+                    "items": {
+                      "enum": [
+                        "routing",
+                        "sharing",
+                        "credentials",
+                        "filters",
+                        "templates"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 5,
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
                   "role": {
                     "description": "Role level ('account' for tenant-scoped, 'system' for cluster-wide admin)",
                     "enum": [
@@ -23292,7 +23362,7 @@
                 }
               }
             },
-            "description": "validation_failed, account_id_required, unknown_account, system_key_unexpirable, system_key_unscopable, invalid_domain (a `domains` entry is not a bare domain name; `domain` names it), or unknown_domain (a `domains` entry the target account does not hold; `domain` names it — identical for a missing and a foreign domain)"
+            "description": "validation_failed, account_id_required, unknown_account, system_key_unexpirable, system_key_unscopable, system_key_unbindable (rights asked for a system key), invalid_domain (a `domains` entry is not a bare domain name; `domain` names it), or unknown_domain (a `domains` entry the target account does not hold; `domain` names it — identical for a missing and a foreign domain)"
           },
           "401": {
             "content": {
@@ -23312,7 +23382,7 @@
                 }
               }
             },
-            "description": "system_credentials_required or cannot_mint_for_other_account"
+            "description": "system_credentials_required, cannot_mint_for_other_account, credential_rights (a key minted with rights that lacks 'credentials'), rights_required (a key minted with rights mints only a key with rights: name them) or rights_not_held (a right this key does not hold; `rights` names them)"
           },
           "413": {
             "content": {
@@ -23852,7 +23922,7 @@
                 }
               }
             },
-            "description": "invalid_password (the mailbox's own bearer proved the wrong password), or account_credentials_required (a mailbox bearer asked for a login password: admin only; or a DOMAIN-SCOPED api key named a mailbox that is also routed on a domain outside its scope — a credential outlives the key that minted it, so minting one needs authority over every domain the mailbox serves)"
+            "description": "invalid_password (the mailbox's own bearer proved the wrong password), or account_credentials_required (a mailbox bearer asked for a login password: admin only; or a DOMAIN-SCOPED api key named a mailbox that is also routed on a domain outside its scope — a credential outlives the key that minted it, so minting one needs authority over every domain the mailbox serves), or credential_rights (an api key minted with rights: minting any credential needs its 'credentials' right, and a `full` one — the default, and every login password — needs a key minted without rights, `required: unrestricted`)"
           },
           "404": {
             "content": {
@@ -26764,6 +26834,10 @@
                   "subaddressing": {
                     "description": "Whether `+` is a tag delimiter on this domain (default true): mail to `alice+anything@` reaches `alice@` and `alice+*@` is a permitted sender family. False makes `+` an ordinary character — no stripping, no tag recorded, no `+*` family advertised. Read from the canonical domain: inert on an alias",
                     "type": "boolean"
+                  },
+                  "subdomainAddressing": {
+                    "description": "Subdomain addressing (default false): mail to `anything@john.<domain>`, for a subdomain with no domain of its own here, reaches this domain's routes exactly as `john+anything@<domain>` would: an exact route, the patterns (which see `john+anything`), `john@` when `subaddressing` is on, then the catch-all. Turning it on CLAIMS every subdomain that has no domain of its own: a catch-all catches every subdomain, and with `subaddressing` on every route whose local part is one or more DNS labels (`john`, `first.last`) becomes reachable at `*@<local>.<domain>`, role addresses and groups included. A subdomain registered as a domain of its own, here or in another account, keeps its own routing. Receive-only: a subdomain address is never a sender or a login. Read from the canonical domain: inert on an alias. Refused on a platform domain and beside srs, fbl or dmarc (subdomain_addressing_exclusive). Mail reaches us only where the subdomain's MX points at our MX: `/dns/check` offers a `*.<domain>` MX record (kind `subdomains`) while it is on",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26812,7 +26886,7 @@
                 }
               }
             },
-            "description": "validation_failed - the body is strict, so an UNRECOGNIZED field (a retired spelling such as the old `canSend`/`canReceive`) is refused rather than ignored; invalid_domain - the name or aliasOf fails canonicalization (not a convertible, LDH-valid domain; a non-xn label with hyphens at UTS 46 positions 3-4) or mixes scripts (a label whose Unicode form mixes Latin with Cyrillic or Greek); domain_not_verified - the response's `record` field is the exact ownership TXT to publish, so publish it and POST again (`DomainNotVerified`); account_required or unknown_account (system caller naming the owner); send_receive_exclusive (sendOnly and receiveOnly together describe a domain the platform does nothing for); or an invalid aliasOf: alias_self, unknown_domain, alias_cross_account, alias_chain, alias_fbl_exclusive"
+            "description": "validation_failed - the body is strict, so an UNRECOGNIZED field (a retired spelling such as the old `canSend`/`canReceive`) is refused rather than ignored; invalid_domain - the name or aliasOf fails canonicalization (not a convertible, LDH-valid domain; a non-xn label with hyphens at UTS 46 positions 3-4) or mixes scripts (a label whose Unicode form mixes Latin with Cyrillic or Greek); domain_not_verified - the response's `record` field is the exact ownership TXT to publish, so publish it and POST again (`DomainNotVerified`); account_required or unknown_account (system caller naming the owner); send_receive_exclusive (sendOnly and receiveOnly together describe a domain the platform does nothing for); subdomain_addressing_exclusive (subdomainAddressing on a platform domain, or beside srs, fbl or dmarc); or an invalid aliasOf: alias_self, unknown_domain, alias_cross_account, alias_chain, alias_fbl_exclusive"
           },
           "401": {
             "content": {
@@ -27153,6 +27227,9 @@
                       },
                       "spf": {
                         "type": "boolean"
+                      },
+                      "subdomains": {
+                        "type": "boolean"
                       }
                     },
                     "type": [
@@ -27219,6 +27296,10 @@
                   "subaddressing": {
                     "description": "Whether `+` is a tag delimiter on this domain. Owner-writable in both directions. Read from the canonical domain: inert on an alias",
                     "type": "boolean"
+                  },
+                  "subdomainAddressing": {
+                    "description": "Subdomain addressing (default false): mail to `anything@john.<domain>`, for a subdomain with no domain of its own here, reaches this domain's routes exactly as `john+anything@<domain>` would: an exact route, the patterns (which see `john+anything`), `john@` when `subaddressing` is on, then the catch-all. Turning it on CLAIMS every subdomain that has no domain of its own: a catch-all catches every subdomain, and with `subaddressing` on every route whose local part is one or more DNS labels (`john`, `first.last`) becomes reachable at `*@<local>.<domain>`, role addresses and groups included. A subdomain registered as a domain of its own, here or in another account, keeps its own routing. Receive-only: a subdomain address is never a sender or a login. Read from the canonical domain: inert on an alias. Refused on a platform domain and beside srs, fbl or dmarc (subdomain_addressing_exclusive). Mail reaches us only where the subdomain's MX points at our MX: `/dns/check` offers a `*.<domain>` MX record (kind `subdomains`) while it is on Owner-writable in both directions; turning it on is judged on the transition, so a client re-sending the value the domain already has is never refused.",
+                    "type": "boolean"
                   }
                 },
                 "type": "object"
@@ -27246,7 +27327,7 @@
                 }
               }
             },
-            "description": "validation_failed (the body is strict: an unrecognized field is refused, never silently dropped), empty_patch, invalid_domain (an aliasOf that fails domain canonicalization or the mixed-script refusal), send_receive_exclusive (the post-patch state would be both sendOnly and receiveOnly), alias_self, unknown_domain (alias target), alias_cross_account (system caller: the target belongs to a different account than the alias domain), alias_chain, or alias_fbl_exclusive"
+            "description": "validation_failed (the body is strict: an unrecognized field is refused, never silently dropped), empty_patch, invalid_domain (an aliasOf that fails domain canonicalization or the mixed-script refusal), send_receive_exclusive (the post-patch state would be both sendOnly and receiveOnly), subdomain_addressing_exclusive (turning subdomainAddressing on for a platform domain, or for one whose post-patch state has srs, fbl or dmarc set), alias_self, unknown_domain (alias target), alias_cross_account (system caller: the target belongs to a different account than the alias domain), alias_chain, or alias_fbl_exclusive"
           },
           "401": {
             "content": {
@@ -46050,7 +46131,7 @@
     },
     "/api/v1/mailboxes/{mailboxId}/messages/{messageId}/content": {
       "get": {
-        "description": "Returns decoded email headers, inline plain text and HTML bodies, and attachment metadata for a message.",
+        "description": "Returns decoded email headers, inline plain text and HTML bodies, and attachment metadata for a message. `bodies=text` answers one body and `bodies=none` none, for a reader that will not render the message.",
         "operationId": "get_MessageGetContent",
         "parameters": [
           {
@@ -46070,6 +46151,21 @@
             "required": true,
             "schema": {
               "description": "Message ULID identifier",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which bodies to answer. `all` (default): the plain-text and the HTML body, as the message has them. `text`: one body, the plain text, or the HTML when the message has no plain text or an empty one; the other is null. `none`: no body, text and html null, for the headers and the attachment list. A body left out is never read, and each form has its own ETag",
+            "in": "query",
+            "name": "bodies",
+            "required": false,
+            "schema": {
+              "description": "Which bodies to answer. `all` (default): the plain-text and the HTML body, as the message has them. `text`: one body, the plain text, or the HTML when the message has no plain text or an empty one; the other is null. `none`: no body, text and html null, for the headers and the attachment list. A body left out is never read, and each form has its own ETag",
+              "enum": [
+                "all",
+                "text",
+                "none"
+              ],
               "type": "string"
             }
           },
@@ -46151,6 +46247,16 @@
           },
           "304": {
             "description": "Not modified — If-None-Match matched content ETag"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOrValidation"
+                }
+              }
+            },
+            "description": "validation_failed — an unknown `bodies`"
           },
           "401": {
             "content": {
@@ -47855,12 +47961,32 @@
             }
           },
           {
-            "description": "lexical (default) fuses the BM25 ranking in — hybrid; none answers the semantic ranking alone (ignored when label is given)",
+            "description": "Comma-separated flag names; a message matches only if ALL are set (e.g. flagged). A POST-filter over a candidate list bounded at 100, as label is: it forces hybrid fusion and the answer carries scoped: candidate-bounded. Deleted mail is never answered here, so hasFlags=deleted finds nothing",
+            "in": "query",
+            "name": "hasFlags",
+            "required": false,
+            "schema": {
+              "description": "Comma-separated flag names; a message matches only if ALL are set (e.g. flagged). A POST-filter over a candidate list bounded at 100, as label is: it forces hybrid fusion and the answer carries scoped: candidate-bounded. Deleted mail is never answered here, so hasFlags=deleted finds nothing",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated flag names; a message matches only if NONE are set (e.g. seen, for unread-only). A POST-filter over a candidate list bounded at 100, as label is: it forces hybrid fusion and the answer carries scoped: candidate-bounded",
+            "in": "query",
+            "name": "notFlags",
+            "required": false,
+            "schema": {
+              "description": "Comma-separated flag names; a message matches only if NONE are set (e.g. seen, for unread-only). A POST-filter over a candidate list bounded at 100, as label is: it forces hybrid fusion and the answer carries scoped: candidate-bounded",
+              "type": "string"
+            }
+          },
+          {
+            "description": "lexical (default) fuses the BM25 ranking in — hybrid; none answers the semantic ranking alone (ignored when label, hasFlags or notFlags is given)",
             "in": "query",
             "name": "fuse",
             "required": false,
             "schema": {
-              "description": "lexical (default) fuses the BM25 ranking in — hybrid; none answers the semantic ranking alone (ignored when label is given)",
+              "description": "lexical (default) fuses the BM25 ranking in — hybrid; none answers the semantic ranking alone (ignored when label, hasFlags or notFlags is given)",
               "enum": [
                 "lexical",
                 "none"
@@ -52100,7 +52226,7 @@
                 }
               }
             },
-            "description": "unknown_address — recipient address does not resolve to an active route. Permanent: 550 5.1.1. For SYSTEM callers the body also carries `domain_hosted`; when it is false the recipient's domain was never ours, the session is a relay attempt, and the honest SMTP reply is 550 5.7.1 (relaying denied) rather than 5.1.1 — then `sender_hosted: true` additionally means the MAIL FROM domain IS hosted here, i.e. one of our own users' clients submitting to the MX instead of ports 465/587, and the MTA should say so in the reply text. Both fields are absent for account callers (the foreign-domain collapse must stay indistinguishable from a miss) and on non-core backends; an MTA must treat absence as unknown and keep 5.1.1."
+            "description": "unknown_address — recipient address does not resolve to an active route. Permanent: 550 5.1.1. For SYSTEM callers the body also carries `domain_hosted`; it is true for a subdomain address that subdomain addressing maps onto a hosted domain (`x@john.<domain>`, where `john.<domain>` has no domain of its own here and `<domain>` has `subdomainAddressing` on), so a miss there is an honest 5.1.1 too; when it is false the recipient's domain was never ours, the session is a relay attempt, and the honest SMTP reply is 550 5.7.1 (relaying denied) rather than 5.1.1 — then `sender_hosted: true` additionally means the MAIL FROM domain IS hosted here, i.e. one of our own users' clients submitting to the MX instead of ports 465/587, and the MTA should say so in the reply text. Both fields are absent for account callers (the foreign-domain collapse must stay indistinguishable from a miss) and on non-core backends; an MTA must treat absence as unknown and keep 5.1.1."
           },
           "429": {
             "content": {
@@ -55696,7 +55822,7 @@
                 }
               }
             },
-            "description": "forbidden: read-only grant"
+            "description": "forbidden: read-only grant; credential_scope: an app password below write"
           },
           "404": {
             "content": {
@@ -56622,7 +56748,7 @@
                 }
               }
             },
-            "description": "conflict: the copy changed concurrently under the reply; retry"
+            "description": "conflict (the copy changed concurrently under the reply; retry) or organizer_mismatch (the occurrence answered names another organizer than its event, so the answer would go to an address the event does not show: nothing is recorded or sent)"
           },
           "413": {
             "content": {
@@ -57398,7 +57524,7 @@
                 }
               }
             },
-            "description": "conflict: the copy changed concurrently under the reply; retry"
+            "description": "conflict (the copy changed concurrently under the reply; retry) or organizer_mismatch (the occurrence answered names another organizer than its event, so the answer would go to an address the event does not show: nothing is recorded or sent)"
           },
           "413": {
             "content": {
@@ -58038,6 +58164,16 @@
             },
             "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "credential_scope: an app password below write"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -58355,7 +58491,7 @@
                 }
               }
             },
-            "description": "Multi-status: some items succeeded while others failed"
+            "description": "Multi-status: some items succeeded while others failed. An item fails on its own line with `multiple_organizers` (its components name two organizers) or `organizer_mismatch` (its UID is already held, in any calendar of the mailbox, by an event another organizer answers to: an import never takes over a filed meeting)"
           },
           "400": {
             "content": {
@@ -58385,7 +58521,7 @@
                 }
               }
             },
-            "description": "forbidden: read-only grant"
+            "description": "forbidden: read-only grant; credential_scope: an app password below write"
           },
           "404": {
             "content": {
@@ -59280,6 +59416,16 @@
             },
             "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "credential_scope: an app password below write"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -59579,7 +59725,7 @@
                 }
               }
             },
-            "description": "invalid_invitation (the body is not a parseable VEVENT) or multiple_uids (a scheduling message carries one event; overrides share its UID)"
+            "description": "invalid_invitation (the body is not a parseable VEVENT), multiple_uids (a scheduling message carries one event; overrides share its UID) or multiple_organizers (its components name two organizers, so an answer to one occurrence would go to an address nobody checked)"
           },
           "401": {
             "content": {
@@ -59619,7 +59765,7 @@
                 }
               }
             },
-            "description": "conflict — the copy changed concurrently under the reply; retry"
+            "description": "conflict (the copy changed concurrently under the reply; retry) or organizer_mismatch (the event already filed under this UID answers to another organizer than the one this invitation names, or the occurrence answered names another organizer than its event: the answer would go to an address the invitation does not show, so nothing is recorded or sent)"
           },
           "413": {
             "content": {
@@ -60790,7 +60936,7 @@
                 }
               }
             },
-            "description": "forbidden: read-only grant"
+            "description": "forbidden: read-only grant; credential_scope: an app password below full, since a contact lets its sender past the spam filter"
           },
           "404": {
             "content": {
@@ -61568,7 +61714,7 @@
     },
     "/api/v1/identities/{identityId}/addressbooks/{addressbookId}/trash/{objectId}/restore": {
       "post": {
-        "description": "Brings a deleted object back into this addressbook under its own id, href and UID, byte-identical. For a meeting this mailbox organizes, the body's SEQUENCE is then advanced by one and a fresh REQUEST is sent to its attendees (the delete sent them a CANCEL), unless notify=false; an attendee's copy is restored locally and nothing is sent. Owner only, write scope.",
+        "description": "Brings a deleted object back into this addressbook under its own id, href and UID, byte-identical. For a meeting this mailbox organizes, the body's SEQUENCE is then advanced by one and a fresh REQUEST is sent to its attendees (the delete sent them a CANCEL), unless notify=false; an attendee's copy is restored locally and nothing is sent. Owner only, full scope: a contact is let past the spam filter again.",
         "operationId": "post_AddressbookObjectTrashRestore",
         "parameters": [
           {
@@ -61622,6 +61768,16 @@
               }
             },
             "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "credential_scope: an app password below full"
           },
           "404": {
             "content": {
@@ -61970,7 +62126,7 @@
                 }
               }
             },
-            "description": "forbidden: read-only grant"
+            "description": "forbidden: read-only grant; credential_scope: an app password below full, since a contact lets its sender past the spam filter"
           },
           "404": {
             "content": {
@@ -62806,7 +62962,7 @@
     },
     "/api/v1/identities/{identityId}/addressbooks/trash/{trashedAddressbookId}/restore": {
       "post": {
-        "description": "Brings a deleted addressbook back under its own id, with exactly the members that were deleted with it (members deleted individually beforehand stay in the trash, restorable once the collection is live). It comes back private: grants, feed tokens and any public listing were retired when it was deleted. For a calendar, each restored meeting this mailbox organizes is re-sent to its attendees as a REQUEST with SEQUENCE advanced by one, off the response path, unless notify=false. Owner only, write scope.",
+        "description": "Brings a deleted addressbook back under its own id, with exactly the members that were deleted with it (members deleted individually beforehand stay in the trash, restorable once the collection is live). It comes back private: grants, feed tokens and any public listing were retired when it was deleted. For a calendar, each restored meeting this mailbox organizes is re-sent to its attendees as a REQUEST with SEQUENCE advanced by one, off the response path, unless notify=false. Owner only, full scope: its contacts are let past the spam filter again.",
         "operationId": "post_AddressbookTrashRestore",
         "parameters": [
           {
@@ -62850,6 +63006,16 @@
               }
             },
             "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "credential_scope: an app password below full"
           },
           "404": {
             "content": {

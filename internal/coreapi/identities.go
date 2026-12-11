@@ -177,6 +177,10 @@ type WhoamiResult struct {
 	// seconds), or nil when it never does. Present so the CLI can warn while the
 	// key still works, rather than letting a 401 be the first news of it.
 	IdleExpiresAt *int64 `json:"idleExpiresAt"`
+	// Rights are an account key's rights (core migration 0175), in core's
+	// order; nil for a key minted without rights and for every other
+	// credential kind. Present, the key changes only what they name.
+	Rights []string `json:"rights"`
 	// Domains is an account key's DOMAIN SCOPE (core migration 0078), sorted —
 	// absent for an unscoped key and for every other credential kind. Present,
 	// this key reaches only these domains' directory and the mailboxes with an
