@@ -50,43 +50,23 @@ func TestHostnamesStaySilentWhenTheParentZoneWasRead(t *testing.T) {
 	}
 }
 
-// CAA "blocked" means two different things by service (core#1069). For mail
-// and smtp it refuses verification. For mx it leaves verification alone and
-// keeps the name out of the certificate feed: no new certificate is ordered and
-// an issued one lapses at expiry. So a verified mx must not read plain "live",
-// and an unverified one must not read as refused by CAA.
-func TestHostnameStateReadsCAAPerService(t *testing.T) {
+// A CAA block refuses verification for mx exactly as for mail and smtp
+// (core#1075), and a recheck that sees one clears verified_at. So an unverified
+// mx whose delegation is fine reads "blocked by CAA", and a verified row of any
+// service carries no CAA qualifier: it reads by provisioning and resolution
+// alone. An unknown CAA answer (the lookup failed) never refuses.
+func TestHostnameStateReadsCAAAlikeForEveryService(t *testing.T) {
 	host, verified := "h.acme.dev", int64(1)
 	for _, tc := range []struct {
-		name     string
-		h        coreapi.DomainHostname
-		want     string
-		wantNot  string
-		contains string
+		name string
+		h    coreapi.DomainHostname
+		want string
 	}{
-		{
-			name: "verified mx, CAA blocked",
-			h: coreapi.DomainHostname{Service: "mx", Hostname: &host, VerifiedAt: &verified,
-				Status: &coreapi.HostnameCheckStatus{NS: "ok", Resolution: "ok", CAA: "blocked"}},
-			wantNot: "live", contains: "CAA",
-		},
-		{
-			name: "verified mx, CAA blocked, still propagating",
-			h: coreapi.DomainHostname{Service: "mx", Hostname: &host, VerifiedAt: &verified,
-				Status: &coreapi.HostnameCheckStatus{NS: "ok", Resolution: "none", CAA: "blocked"}},
-			wantNot: "verified, propagating", contains: "CAA",
-		},
-		{
-			name: "verified mx, CAA ok",
-			h: coreapi.DomainHostname{Service: "mx", Hostname: &host, VerifiedAt: &verified,
-				Status: &coreapi.HostnameCheckStatus{NS: "ok", Resolution: "ok", CAA: "ok"}},
-			want: "live",
-		},
 		{
 			name: "unverified mx, CAA blocked",
 			h: coreapi.DomainHostname{Service: "mx", Hostname: &host,
 				Status: &coreapi.HostnameCheckStatus{NS: "ok", CAA: "blocked"}},
-			want: "not verified",
+			want: "blocked by CAA",
 		},
 		{
 			name: "unverified mail, CAA blocked",
@@ -100,16 +80,33 @@ func TestHostnameStateReadsCAAPerService(t *testing.T) {
 				Status: &coreapi.HostnameCheckStatus{CNAME: "ok", CAA: "blocked"}},
 			want: "blocked by CAA",
 		},
+		{
+			name: "unverified mx, CAA unknown",
+			h: coreapi.DomainHostname{Service: "mx", Hostname: &host,
+				Status: &coreapi.HostnameCheckStatus{NS: "ok", CAA: "unknown"}},
+			want: "not verified",
+		},
+		{
+			name: "verified mx, CAA blocked",
+			h: coreapi.DomainHostname{Service: "mx", Hostname: &host, VerifiedAt: &verified,
+				Status: &coreapi.HostnameCheckStatus{NS: "ok", Resolution: "ok", CAA: "blocked"}},
+			want: "live",
+		},
+		{
+			name: "verified mx, CAA blocked, still propagating",
+			h: coreapi.DomainHostname{Service: "mx", Hostname: &host, VerifiedAt: &verified,
+				Status: &coreapi.HostnameCheckStatus{NS: "ok", Resolution: "none", CAA: "blocked"}},
+			want: "verified, propagating",
+		},
+		{
+			name: "verified mx, CAA ok",
+			h: coreapi.DomainHostname{Service: "mx", Hostname: &host, VerifiedAt: &verified,
+				Status: &coreapi.HostnameCheckStatus{NS: "ok", Resolution: "ok", CAA: "ok"}},
+			want: "live",
+		},
 	} {
-		got := hostnameState(tc.h)
-		if tc.want != "" && got != tc.want {
+		if got := hostnameState(tc.h); got != tc.want {
 			t.Errorf("%s: state %q, want %q", tc.name, got, tc.want)
-		}
-		if tc.wantNot != "" && got == tc.wantNot {
-			t.Errorf("%s: state %q hides the CAA block", tc.name, got)
-		}
-		if tc.contains != "" && !strings.Contains(got, tc.contains) {
-			t.Errorf("%s: state %q does not name %q", tc.name, got, tc.contains)
 		}
 	}
 }

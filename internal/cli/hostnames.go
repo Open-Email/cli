@@ -284,14 +284,11 @@ func hostnameState(h coreapi.DomainHostname) string {
 		case "unknown":
 			return "DNS unavailable"
 		}
-		// For mail and smtp a CAA block is what refuses verification. For mx it
-		// is not (see below), so an unverified mx is not "blocked by CAA".
-		if h.Status.CAA == "blocked" && (h.Service == "mail" || h.Service == "smtp") {
+		if h.Status.CAA == "blocked" {
 			return "blocked by CAA"
 		}
 		return "not verified"
 	}
-	state := "verified"
 	if h.Status != nil {
 		if h.Status.CF != nil {
 			if !h.Status.CF.Configured {
@@ -318,17 +315,10 @@ func hostnameState(h coreapi.DomainHostname) string {
 		// mx only, display: is the platform responder answering for the name?
 		switch h.Status.Resolution {
 		case "ok":
-			state = "live"
+			return "live"
 		case "none":
-			state = "verified, propagating"
-		}
-		// mx only: a CAA block leaves verification alone and keeps the name out
-		// of the certificate feed, so no new certificate is ordered and an
-		// issued one lapses at expiry. A bare "live" would hide that until the
-		// TLS handshakes start failing.
-		if h.Service == "mx" && h.Status.CAA == "blocked" {
-			state += ", CAA blocks new certificates"
+			return "verified, propagating"
 		}
 	}
-	return state
+	return "verified"
 }

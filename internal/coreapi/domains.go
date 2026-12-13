@@ -597,10 +597,8 @@ type HostnameCheckStatus struct {
 	// answers — proof the platform responder serves the name. Never gates
 	// verification.
 	Resolution string `json:"resolution,omitempty"`
-	// mail, smtp and mx. For mail/smtp, CAA "blocked" is the one value that
-	// refuses verification — an unknown answer never does. For mx it leaves
-	// verification alone and keeps the name out of the certificate feed, so no
-	// new certificate is ordered and an issued one lapses at expiry.
+	// mail, smtp and mx. CAA "blocked" refuses verification, and a recheck that
+	// sees it clears VerifiedAt; "unknown" (the lookup failed) does not.
 	CAA         string `json:"caa,omitempty"`
 	Certificate string `json:"certificate,omitempty"`
 	// webmail/dav only: Cloudflare's two independent state machines.

@@ -6637,7 +6637,7 @@
         "description": "Verification details from the latest check",
         "properties": {
           "caa": {
-            "description": "CAA certificate authorization status (mail, smtp and mx). 'blocked' refuses verification for mail/smtp; for mx it leaves verification alone and keeps the name out of the certificate feed",
+            "description": "CAA certificate authorization status (mail, smtp and mx). 'blocked' refuses verification; 'unknown' (the lookup failed) does not",
             "enum": [
               "ok",
               "blocked",
@@ -6756,10 +6756,6 @@
             },
             "type": "array"
           },
-          "includeCaaBlocked": {
-            "description": "True for the all-verified mx feed used to serve existing certificates. Clients that request this feed must check both this field and verified on every page.",
-            "type": "boolean"
-          },
           "nextCursor": {
             "description": "Pagination cursor for next page of hostnames, or null",
             "type": [
@@ -6778,7 +6774,7 @@
             ]
           },
           "verified": {
-            "description": "True for the verified feeds. The default mx feed lists all claimed names and returns false. Clients that request a verified feed must check this field.",
+            "description": "True for the verified feeds. The default mx feed lists all claimed names and returns false. Clients that request a verified feed must check this field on every page.",
             "type": "boolean"
           }
         },
@@ -6786,8 +6782,7 @@
           "service",
           "hostnames",
           "nextCursor",
-          "verified",
-          "includeCaaBlocked"
+          "verified"
         ],
         "type": "object"
       },
@@ -71972,7 +71967,7 @@
     },
     "/api/v1/system/hostnames": {
       "get": {
-        "description": "Returns feed-eligible hostnames for system callers. CNAME services list verified names. The mx service lists claimed names by default, names eligible for certificate orders with verified=true, and all verified names with verified=true and includeCaaBlocked=true.",
+        "description": "Returns feed-eligible hostnames for system callers. CNAME services list verified names. The mx service lists claimed names by default and verified names, the set eligible for certificate orders, with verified=true.",
         "operationId": "get_SystemHostnameFeed",
         "parameters": [
           {
@@ -72003,26 +71998,12 @@
             }
           },
           {
-            "description": "For mx, true selects verified names eligible for certificate orders. The default mx feed lists every claimed name. CNAME services list verified names either way.",
+            "description": "For mx, true selects verified names, the set eligible for certificate orders. The default mx feed lists every claimed name. CNAME services list verified names either way.",
             "in": "query",
             "name": "verified",
             "required": false,
             "schema": {
-              "description": "For mx, true selects verified names eligible for certificate orders. The default mx feed lists every claimed name. CNAME services list verified names either way.",
-              "enum": [
-                "true",
-                "false"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "With service=mx and verified=true, true includes verified names whose CAA blocks new orders so the fleet can serve their existing certificates. Ignored for other feeds.",
-            "in": "query",
-            "name": "includeCaaBlocked",
-            "required": false,
-            "schema": {
-              "description": "With service=mx and verified=true, true includes verified names whose CAA blocks new orders so the fleet can serve their existing certificates. Ignored for other feeds.",
+              "description": "For mx, true selects verified names, the set eligible for certificate orders. The default mx feed lists every claimed name. CNAME services list verified names either way.",
               "enum": [
                 "true",
                 "false"
