@@ -33,7 +33,11 @@ func newDomainHostnamesCmd(a *app) *cobra.Command {
 			"Claiming is not serving. A claim records that the hostname belongs to this domain (it " +
 			"must be a strict subdomain of it); nothing is served until `hostnames check` sees the " +
 			"CNAME (or, for mx, the NS delegation) actually pointing at the platform. A record that " +
-			"is later removed stops being served on the next check.",
+			"is later removed stops being served on the next check.\n\n" +
+			"One mx hostname can serve many domains: other domains of the same account name it with " +
+			"`domains create|update <domain> --mx-host <hostname>`, and their DNS checklist then asks for " +
+			"an MX record pointing at it. While any domain names it, the hostname cannot be released or " +
+			"replaced; a domain that names one cannot claim an mx hostname of its own.",
 	}
 	cmd.AddCommand(
 		newHostnamesListCmd(a),
@@ -72,7 +76,10 @@ func newHostnamesSetCmd(a *app) *cobra.Command {
 			"what makes ownership self-evident, since the domain's own control was already proved.\n\n" +
 			"The claim is CHECKED as it is recorded: a CNAME that is already published verifies on the " +
 			"spot, and one that is not is reported as missing, with the record to publish. " +
-			"`hostnames check` re-runs the same check later.",
+			"`hostnames check` re-runs the same check later.\n\n" +
+			"The mx slot is refused on a domain that names another domain's mx hostname as its MX host " +
+			"(clear it first with `domains update <domain> --clear-mx-host`), and replacing an mx hostname " +
+			"is refused while other domains name it.",
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			domain, service, hostname := args[0], strings.ToLower(args[1]), args[2]
@@ -131,7 +138,10 @@ func newHostnamesDeleteCmd(a *app) *cobra.Command {
 		Short: "Release a service's vanity hostname",
 		Long: "Release the hostname claimed for one service. For webmail and dav this also removes the " +
 			"Cloudflare custom hostname, and the command FAILS if that removal fails — leaving a " +
-			"hostname serving a domain OpenEmail no longer hosts would be worse than a retryable error.",
+			"hostname serving a domain OpenEmail no longer hosts would be worse than a retryable error.\n\n" +
+			"An mx hostname that other domains of the account name as their MX host cannot be released " +
+			"until they stop naming it (`domains update <domain> --clear-mx-host`, or --mx-host another one); " +
+			"`domains list` shows each domain's MX host.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			service := strings.ToLower(args[1])
@@ -274,11 +284,14 @@ func hostnameState(h coreapi.DomainHostname) string {
 		case "unknown":
 			return "DNS unavailable"
 		}
-		if h.Status.CAA == "blocked" {
+		// For mail and smtp a CAA block is what refuses verification. For mx it
+		// is not (see below), so an unverified mx is not "blocked by CAA".
+		if h.Status.CAA == "blocked" && (h.Service == "mail" || h.Service == "smtp") {
 			return "blocked by CAA"
 		}
 		return "not verified"
 	}
+	state := "verified"
 	if h.Status != nil {
 		if h.Status.CF != nil {
 			if !h.Status.CF.Configured {
@@ -305,10 +318,17 @@ func hostnameState(h coreapi.DomainHostname) string {
 		// mx only, display: is the platform responder answering for the name?
 		switch h.Status.Resolution {
 		case "ok":
-			return "live"
+			state = "live"
 		case "none":
-			return "verified, propagating"
+			state = "verified, propagating"
+		}
+		// mx only: a CAA block leaves verification alone and keeps the name out
+		// of the certificate feed, so no new certificate is ordered and an
+		// issued one lapses at expiry. A bare "live" would hide that until the
+		// TLS handshakes start failing.
+		if h.Service == "mx" && h.Status.CAA == "blocked" {
+			state += ", CAA blocks new certificates"
 		}
 	}
-	return "verified"
+	return state
 }

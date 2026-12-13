@@ -146,7 +146,7 @@ func TestDomainWritesUseOnlyFieldsTheStrictBodyAccepts(t *testing.T) {
 	// --receive-only is passed as an explicit FALSE: `boolPtrIfChanged` emits the
 	// key on any change, so the wire shape is covered without asking for the one
 	// combination core refuses (send-only AND receive-only together).
-	cmd.SetArgs([]string{"acme.dev", "--send-only", "--receive-only=false", "--send-verified", "--fbl", "--dmarc", "--jmap", "--dav", "--itip", "--subaddressing=false", "--alias-of", "old.dev", "--platform"})
+	cmd.SetArgs([]string{"acme.dev", "--send-only", "--receive-only=false", "--send-verified", "--fbl", "--dmarc", "--jmap", "--dav", "--itip", "--subaddressing=false", "--alias-of", "old.dev", "--mx-host", "mx.provider.dev", "--platform"})
 	cmd.SilenceUsage, cmd.SilenceErrors = true, true
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
@@ -161,6 +161,23 @@ func TestDomainWritesUseOnlyFieldsTheStrictBodyAccepts(t *testing.T) {
 		t.Fatalf("update: %v", err)
 	}
 	assertBodyKeys(t, "PATCH /domains/:domain", rec.body, patch)
+
+	// mxHost cannot ride an alias SET (core's alias_mx_host_exclusive, which
+	// the CLI refuses first), so its two spellings are walked beside the
+	// alias CLEAR instead.
+	for _, args := range [][]string{
+		{"acme.dev", "--clear-alias", "--mx-host", "mx.provider.dev"},
+		{"acme.dev", "--clear-mx-host"},
+	} {
+		srv, rec = fakeDomainCore(t)
+		cmd = newDomainUpdateCmd(domainTestApp(srv.URL))
+		cmd.SetArgs(args)
+		cmd.SilenceUsage, cmd.SilenceErrors = true, true
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("update %v: %v", args, err)
+		}
+		assertBodyKeys(t, "PATCH /domains/:domain", rec.body, patch)
+	}
 
 	// The operator writes go through the same free-form map, so they are pinned
 	// here too rather than trusted to have been renamed.

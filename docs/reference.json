@@ -2422,7 +2422,7 @@
           "path": "openemail domains create",
           "usage": "openemail domains create <domain> [flags]",
           "short": "Create a domain",
-          "long": "Create a domain. Booleans default to core's values when omitted (enabled true; send-only/fbl/dmarc false); pass e.g. --send-only or --enabled=false to override.\n\nSending is EARNED, not set: publish the bounce and DKIM records and re-run this command. --send-verified is the operator override for a platform domain that never onboards (system keys only; ignored for account keys).\n\n--send-only creates a SEND-ONLY domain: its mailboxes stay with another provider and only sending moves here. The platform then treats the domain as external for delivery (mail from your own mailboxes to it is relayed to its MX like any other address, group members there are forwards), the MX record is left out of the DNS checklist, and mail reaching OpenEmail's MX for it directly is refused. Flip it later with `domains update --send-only=false`.\n\nSystem keys must choose ownership explicitly: --account <id> for a tenant domain, or --platform for a platform domain owned by no account (operator-only; invisible to every tenant). Account keys need neither — they always own what they create.",
+          "long": "Create a domain. Booleans default to core's values when omitted (enabled true; send-only/fbl/dmarc false); pass e.g. --send-only or --enabled=false to override.\n\nSending is EARNED, not set: publish the bounce and DKIM records and re-run this command. --send-verified is the operator override for a platform domain that never onboards (system keys only; ignored for account keys).\n\n--send-only creates a SEND-ONLY domain: its mailboxes stay with another provider and only sending moves here. The platform then treats the domain as external for delivery (mail from your own mailboxes to it is relayed to its MX like any other address, group members there are forwards), the MX record is left out of the DNS checklist, and mail reaching OpenEmail's MX for it directly is refused. Flip it later with `domains update --send-only=false`.\n\n--mx-host names a vanity MX hostname that ANOTHER domain of this account claims (its mx hostname, `domains hostnames set <that-domain> mx <hostname>`), so one MX name serves many domains. The DNS checklist then asks for an MX record pointing at it, with OpenEmail's MX host still accepted, and counts it live once that claim is verified. It is DNS guidance only: mail reaching OpenEmail's MX is delivered either way. It is allowed beside --send-only, where it waits, since a send-only domain is asked for no MX record. It also proves control without the TXT record: when every MX record of the domain names that hostname, and no other host, the domain is created. A re-run without --mx-host proves with the hostname the domain stores. A re-run never changes it on a domain that exists; use `domains update --mx-host`.\n\nSystem keys must choose ownership explicitly: --account <id> for a tenant domain, or --platform for a platform domain owned by no account (operator-only; invisible to every tenant). Account keys need neither — they always own what they create.",
           "flags": [
             {
               "name": "alias-of",
@@ -2460,6 +2460,11 @@
               "name": "jmap",
               "type": "bool",
               "usage": "JMAP autodiscovery: adds the _jmap._tcp SRV record to this domain's DNS checklist"
+            },
+            {
+              "name": "mx-host",
+              "type": "string",
+              "usage": "vanity MX hostname another domain of this account claims (its mx hostname): the DNS checklist asks for an MX record pointing at it, and every MX record already naming it proves control without the TXT record. On a re-run for a domain that exists it is still checked and used to prove control, but never stored; change it with domains update --mx-host"
             },
             {
               "name": "receive-only",
@@ -2623,7 +2628,7 @@
           "path": "openemail domains hostnames",
           "usage": "openemail domains hostnames",
           "short": "Vanity hostnames — the domain's own names for mail, smtp, webmail, dav and mx",
-          "long": "Put a customer's OWN hostnames in front of the platform services: they publish one CNAME per service and their users configure `mail.acme.com` rather than a platform hostname. The `mx` slot is the exception: an MX target cannot be a CNAME (RFC 2181), so that name is DELEGATED instead — publish the NS records the claim reports, and the platform serves its addresses.\n\nClaiming is not serving. A claim records that the hostname belongs to this domain (it must be a strict subdomain of it); nothing is served until `hostnames check` sees the CNAME (or, for mx, the NS delegation) actually pointing at the platform. A record that is later removed stops being served on the next check.",
+          "long": "Put a customer's OWN hostnames in front of the platform services: they publish one CNAME per service and their users configure `mail.acme.com` rather than a platform hostname. The `mx` slot is the exception: an MX target cannot be a CNAME (RFC 2181), so that name is DELEGATED instead — publish the NS records the claim reports, and the platform serves its addresses.\n\nClaiming is not serving. A claim records that the hostname belongs to this domain (it must be a strict subdomain of it); nothing is served until `hostnames check` sees the CNAME (or, for mx, the NS delegation) actually pointing at the platform. A record that is later removed stops being served on the next check.\n\nOne mx hostname can serve many domains: other domains of the same account name it with `domains create|update <domain> --mx-host <hostname>`, and their DNS checklist then asks for an MX record pointing at it. While any domain names it, the hostname cannot be released or replaced; a domain that names one cannot claim an mx hostname of its own.",
           "commands": [
             {
               "name": "check",
@@ -2644,7 +2649,7 @@
               "path": "openemail domains hostnames delete",
               "usage": "openemail domains hostnames delete <domain> <service>",
               "short": "Release a service's vanity hostname",
-              "long": "Release the hostname claimed for one service. For webmail and dav this also removes the Cloudflare custom hostname, and the command FAILS if that removal fails — leaving a hostname serving a domain OpenEmail no longer hosts would be worse than a retryable error."
+              "long": "Release the hostname claimed for one service. For webmail and dav this also removes the Cloudflare custom hostname, and the command FAILS if that removal fails — leaving a hostname serving a domain OpenEmail no longer hosts would be worse than a retryable error.\n\nAn mx hostname that other domains of the account name as their MX host cannot be released until they stop naming it (`domains update <domain> --clear-mx-host`, or --mx-host another one); `domains list` shows each domain's MX host."
             },
             {
               "name": "list",
@@ -2657,7 +2662,7 @@
               "path": "openemail domains hostnames set",
               "usage": "openemail domains hostnames set <domain> <service> <hostname>",
               "short": "Claim a hostname for one service (mail | smtp | webmail | dav | mx)",
-              "long": "Claim a hostname for one service. It must be a STRICT subdomain of the domain — which is what makes ownership self-evident, since the domain's own control was already proved.\n\nThe claim is CHECKED as it is recorded: a CNAME that is already published verifies on the spot, and one that is not is reported as missing, with the record to publish. `hostnames check` re-runs the same check later."
+              "long": "Claim a hostname for one service. It must be a STRICT subdomain of the domain — which is what makes ownership self-evident, since the domain's own control was already proved.\n\nThe claim is CHECKED as it is recorded: a CNAME that is already published verifies on the spot, and one that is not is reported as missing, with the record to publish. `hostnames check` re-runs the same check later.\n\nThe mx slot is refused on a domain that names another domain's mx hostname as its MX host (clear it first with `domains update <domain> --clear-mx-host`), and replacing an mx hostname is refused while other domains name it."
             }
           ]
         },
@@ -2721,7 +2726,7 @@
           "path": "openemail domains update",
           "usage": "openemail domains update <domain> [flags]",
           "short": "Update a domain",
-          "long": "Update a domain's own settings. Sending is earned from DNS (re-run `domains create`), and holding or stopping it is an operator action: openemail admin hold domain <domain> --pause|--stop, openemail admin verify-sending <domain>.",
+          "long": "Update a domain's own settings. Sending is earned from DNS (re-run `domains create`), and holding or stopping it is an operator action: openemail admin hold domain <domain> --pause|--stop, openemail admin verify-sending <domain>.\n\n--mx-host points the DNS checklist's MX record at a vanity MX hostname that ANOTHER domain of this account claims (its mx hostname); --clear-mx-host goes back to OpenEmail's MX host. A domain that claims an mx hostname of its own cannot also name one: release its own first (`domains hostnames delete <domain> mx`). Neither flag combines with --alias-of: make the domain an alias and set its MX host in two updates.",
           "flags": [
             {
               "name": "alias-of",
@@ -2732,6 +2737,11 @@
               "name": "clear-alias",
               "type": "bool",
               "usage": "clear the alias (make it a normal domain)"
+            },
+            {
+              "name": "clear-mx-host",
+              "type": "bool",
+              "usage": "clear the MX host: the DNS checklist asks for OpenEmail's MX host again"
             },
             {
               "name": "dav",
@@ -2762,6 +2772,11 @@
               "name": "jmap",
               "type": "bool",
               "usage": "set JMAP autodiscovery (adds the _jmap._tcp SRV record to the DNS checklist)"
+            },
+            {
+              "name": "mx-host",
+              "type": "string",
+              "usage": "point the DNS checklist's MX record at a vanity MX hostname another domain of this account claims (its mx hostname); refused while this domain claims an mx hostname of its own"
             },
             {
               "name": "receive-only",
