@@ -87,7 +87,18 @@ type Domain struct {
 	// this is not an fbl-style whole-domain swallow. Decoded rather than
 	// ignored because a client that drops it renders an incomplete picture of
 	// what a domain is doing with mail addressed to it.
-	SRS          bool       `json:"srs"`
+	SRS bool `json:"srs"`
+	// MxHost is the vanity MX hostname this domain's MX should point at, or
+	// nil (core#1068): the `mx` hostname ANOTHER live domain of the same
+	// account claims, so one MX name a provider runs serves all its customers'
+	// domains. `/dns/check` offers it as the MX value, the platform MX still
+	// accepted, and counts it live only once that claim is verified. DNS
+	// guidance only: mail reaching the platform MX is delivered whatever it
+	// says, and a send-only domain is offered no MX at all. Owner-writable
+	// (PATCH; a re-POST of an existing domain never changes it). It is also the
+	// second way to prove control at create: every MX of the domain naming it
+	// stands in for the ownership TXT.
+	MxHost       *string    `json:"mxHost"`
 	DNSStatus    *DNSStatus `json:"dnsStatus"`
 	DNSCheckedAt *int64     `json:"dnsCheckedAt"`
 	AccountID    *string    `json:"accountId"`
@@ -147,7 +158,10 @@ type DNSRecord struct {
 	// a vanity DAV hostname keeps the platform SRV target acceptable while it
 	// migrates). Core scores liveness against value ∪ accept, so a client that
 	// prints only Value shows a target the customer has NOT published beside a
-	// LIVE verdict, which reads as the check lying.
+	// LIVE verdict, which reads as the check lying. One exception: on an MX
+	// record whose value is a vanity MX hostname not verified yet (an mxHost
+	// whose claim is still pending; Purpose says so), ONLY these values count
+	// as live until it is.
 	Accept []string `json:"accept,omitempty"`
 }
 
@@ -221,8 +235,16 @@ type DomainCreateInput struct {
 	DAV  *bool `json:"dav,omitempty"`
 	ITIP *bool `json:"itip,omitempty"`
 	// Subaddressing defaults to true when omitted (core migration 0068).
-	Subaddressing *bool   `json:"subaddressing,omitempty"`
-	AccountID     *string `json:"accountId,omitempty"`
+	Subaddressing *bool `json:"subaddressing,omitempty"`
+	// MxHost names another domain's vanity `mx` hostname as this domain's MX
+	// guidance (see Domain.MxHost); nil omits it. Judged before ownership, so
+	// a name the account cannot use is 400 mx_host_unavailable whatever the
+	// DNS says. When the ownership TXT is not live, every MX record of the
+	// domain naming this hostname proves control instead, and a re-POST that
+	// omits it proves with the one the domain stores. A re-POST of a domain
+	// that exists never changes the stored value; UpdateDomain does.
+	MxHost    *string `json:"mxHost,omitempty"`
+	AccountID *string `json:"accountId,omitempty"`
 	// Platform marks a platform-owned domain (no tenant): marshals as an
 	// explicit `"accountId": null`, which core's system-caller contract
 	// requires — an omitted accountId answers 400 account_required so an
@@ -575,8 +597,8 @@ type HostnameCheckStatus struct {
 	// answers — proof the platform responder serves the name. Never gates
 	// verification.
 	Resolution string `json:"resolution,omitempty"`
-	// mail/smtp only. CAA "blocked" is the one value that refuses verification —
-	// an unknown answer never does.
+	// mail, smtp and mx. CAA "blocked" refuses verification, and a recheck that
+	// sees it clears VerifiedAt; "unknown" (the lookup failed) does not.
 	CAA         string `json:"caa,omitempty"`
 	Certificate string `json:"certificate,omitempty"`
 	// webmail/dav only: Cloudflare's two independent state machines.

@@ -112,6 +112,70 @@ openemail domains update example.com --send-only
 openemail domains update example.com --send-only=false
 ```
 
+## Many domains behind one MX name
+
+A provider that runs one MX hostname for all its customers (`mx.provider.com`)
+claims it once, as the `mx` vanity hostname of a domain it holds, and names it
+on every customer domain with `--mx-host`. The customer domain's DNS checklist
+then asks for an MX record pointing at that name, with OpenEmail's MX host still
+accepted:
+
+```sh
+# 1. Claim the shared name on the provider's domain. Leave its current DNS in place.
+openemail domains create provider.com
+openemail domains hostnames set provider.com mx mx.provider.com
+
+# 2. Register each customer domain and set up its recipients. Existing MX
+#    records that all name mx.provider.com can serve as the ownership proof.
+openemail domains create customer.com --mx-host mx.provider.com
+openemail mailboxes create --address alice@customer.com
+openemail deliver check --to alice@customer.com
+```
+
+Repeat for every domain and recipient using the shared hostname. If you staged
+a domain with `--send-only`, run `openemail domains update customer.com --send-only=false`
+before cutover to enable receiving for it.
+
+Once all recipients are ready, publish the NS records printed by the hostname
+claim to switch delivery to OpenEmail. Then check the shared hostname and each
+customer domain.
+
+```sh
+openemail domains hostnames check provider.com
+openemail domains dns customer.com
+```
+
+- The hostname must be the `mx` hostname of **another** domain of the same
+  account (claimed is enough). Anything else answers `mx_host_unavailable`.
+  The MX row counts it as live only once that claim is verified; until then
+  only OpenEmail's MX host does, and the note under the table of
+  `domains dns` says so.
+- The MX proof needs every MX record of the domain to name the hostname, with
+  no other host beside it (OpenEmail's included) and no CNAME at the name. The
+  claiming domain must have proven its own control: its claim is verified, or
+  that domain was not itself created through an MX proof. Otherwise the refusal
+  is the usual one, with the TXT record to publish.
+- Re-running `domains create customer.com` without `--mx-host` proves with the
+  hostname the domain stores. No re-run changes it: one that passes `--mx-host`
+  has that hostname checked and used for the proof, but not stored.
+  `--send-only` keeps it waiting: a send-only domain is asked for no MX record.
+- The setting changes DNS guidance. OpenEmail delivers mail according to the
+  recipient's routes and the domain's receiving settings.
+
+Change or clear it later. Making a domain an alias and setting its MX host are
+two separate updates:
+
+```sh
+openemail domains update customer.com --mx-host mx.provider.com
+openemail domains update customer.com --clear-mx-host
+```
+
+While any domain names it, `mx.provider.com` cannot be released or replaced
+(`hostname_in_use`). The MX HOST column of `openemail domains list --all` shows
+which domains still do. A domain that names one cannot claim an mx hostname of its
+own (`domain_uses_mx_host`), and one that has its own cannot name another's
+(`domain_has_mx_hostname`).
+
 ## Send a message
 
 ```sh

@@ -4326,7 +4326,7 @@
       "DnsRecord": {
         "properties": {
           "accept": {
-            "description": "Alternative accepted DNS record values",
+            "description": "Alternative accepted DNS record values. On an MX record whose value is a vanity MX hostname not verified yet (the record's purpose says so), these are the only values that count as live until it is",
             "items": {
               "type": "string"
             },
@@ -4421,7 +4421,7 @@
                 "type": "string"
               },
               "ok": {
-                "description": "Absent = liveness unknown (resolver unreachable), distinct from false. DMARC: true only when exactly one DMARC record applies and it publishes a policy (a valid p= and, where written, a valid sp=; or a rua, read as p=none). With two or more, receivers apply no DMARC, so it is false and `found` lists each. With none at the domain's own name, a parent's applies, as receivers fall back to it (`inheritedFrom`)",
+                "description": "Absent = liveness unknown (the resolver was unreachable, or answered SERVFAIL or REFUSED), distinct from false. DMARC: true only when exactly one DMARC record applies and it publishes a policy (a valid p= and, where written, a valid sp=; or a rua, read as p=none). With two or more, receivers apply no DMARC, so it is false and `found` lists each. With none at the domain's own name, a parent's applies, as receivers fall back to it (`inheritedFrom`)",
                 "type": "boolean"
               },
               "policy": {
@@ -4549,6 +4549,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "mxHost": {
+            "description": "The vanity MX hostname this domain's MX should point at: the `mx` hostname of another domain of the same account, or null. `/dns/check` offers it as the MX value while that hostname is claimed, with our MX host still accepted, and counts it as live once the claim is verified. DNS guidance only: it never changes where mail that reaches us is delivered",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "pimBytes": {
             "description": "Sampled calendar/contacts storage in bytes (when requested with ?usage=true)",
             "format": "int64",
@@ -4649,6 +4656,7 @@
           "subaddressing",
           "subdomainAddressing",
           "srs",
+          "mxHost",
           "dnsStatus",
           "dnsCheckedAt",
           "accountId",
@@ -5098,7 +5106,7 @@
       "DomainNotVerified": {
         "properties": {
           "error": {
-            "description": "The ownership TXT is not visible yet: publish `record`, then call POST /domains again",
+            "description": "Control of the domain is not proven yet: publish `record` (the ownership TXT), then call POST /domains again. The alternative, for a domain whose mail already goes to a vanity MX hostname this account claims: name it as `mxHost` (a re-POST may rely on the one stored), and every MX record of the domain naming that hostname proves control instead",
             "enum": [
               "domain_not_verified"
             ],
@@ -6629,7 +6637,7 @@
         "description": "Verification details from the latest check",
         "properties": {
           "caa": {
-            "description": "CAA certificate authorization status (mail/smtp only)",
+            "description": "CAA certificate authorization status (mail, smtp and mx). 'blocked' refuses verification; 'unknown' (the lookup failed) does not",
             "enum": [
               "ok",
               "blocked",
@@ -6742,7 +6750,7 @@
       "HostnameFeed": {
         "properties": {
           "hostnames": {
-            "description": "List of active verified hostnames",
+            "description": "Hostnames in this page of the selected feed",
             "items": {
               "type": "string"
             },
@@ -6764,12 +6772,17 @@
                 "description": "Queried service"
               }
             ]
+          },
+          "verified": {
+            "description": "True for the verified feeds. The default mx feed lists all claimed names and returns false. Clients that request a verified feed must check this field on every page.",
+            "type": "boolean"
           }
         },
         "required": [
           "service",
           "hostnames",
-          "nextCursor"
+          "nextCursor",
+          "verified"
         ],
         "type": "object"
       },
@@ -26815,6 +26828,12 @@
                     "description": "Enable JMAP autodiscovery DNS checks",
                     "type": "boolean"
                   },
+                  "mxHost": {
+                    "description": "A vanity MX hostname claimed by another domain of the same account (that domain's `mx` hostname), so one MX name you run can serve many domains. `/dns/check` then offers it as this domain's MX value, with our MX host still accepted; it counts as live once that claim is verified, and until then only our MX host does. DNS guidance only: mail that reaches our MX is delivered whatever this says. Any name that is not the `mx` hostname of another domain this account holds (and that a domain-scoped key can reach) is refused with the one answer mx_host_unavailable, judged again when the domain is written, so a hostname released or claimed by another domain meanwhile is refused the same way (a create proven through that MX whose TXT lookup failed answers 503 verification_unavailable instead, to be retried). The claiming domain cannot release or replace that hostname while a domain names it. Stored lowercase without a trailing dot. Inert on a send-only domain, which is offered no MX. Default none. Judged before ownership is checked, on a re-POST too, though a re-POST of a domain that exists never changes it (PATCH does). It is also the second way to prove control: when the ownership TXT is not published, the domain is proven if EVERY MX record it has names this hostname (no other host beside it, ours included, and no CNAME at the name), the claim is verified or its claiming domain was not itself proven through an MX, and no parent of the domain belongs to another account. A re-POST that names no mxHost proves with the one the domain stores. Point-in-time, like the TXT: changing the MX later removes nothing",
+                    "maxLength": 253,
+                    "minLength": 1,
+                    "type": "string"
+                  },
                   "receiveOnly": {
                     "description": "The RECEIVE-ONLY mode (default false), the mirror of `sendOnly`: the domain receives here and its outbound mail goes through somebody else, so `/dns/check` omits the bounce CNAME and both DKIM records — from the checklist AND the verdict — and sending can never be activated. Mutually exclusive with `sendOnly`.",
                     "type": "boolean"
@@ -26886,7 +26905,7 @@
                 }
               }
             },
-            "description": "validation_failed - the body is strict, so an UNRECOGNIZED field (a retired spelling such as the old `canSend`/`canReceive`) is refused rather than ignored; invalid_domain - the name or aliasOf fails canonicalization (not a convertible, LDH-valid domain; a non-xn label with hyphens at UTS 46 positions 3-4) or mixes scripts (a label whose Unicode form mixes Latin with Cyrillic or Greek); domain_not_verified - the response's `record` field is the exact ownership TXT to publish, so publish it and POST again (`DomainNotVerified`); account_required or unknown_account (system caller naming the owner); send_receive_exclusive (sendOnly and receiveOnly together describe a domain the platform does nothing for); subdomain_addressing_exclusive (subdomainAddressing on a platform domain, or beside srs, fbl or dmarc); or an invalid aliasOf: alias_self, unknown_domain, alias_cross_account, alias_chain, alias_fbl_exclusive"
+            "description": "validation_failed - the body is strict, so an UNRECOGNIZED field (a retired spelling such as the old `canSend`/`canReceive`) is refused rather than ignored; invalid_domain - the name or aliasOf fails canonicalization (not a convertible, LDH-valid domain; a non-xn label with hyphens at UTS 46 positions 3-4) or mixes scripts (a label whose Unicode form mixes Latin with Cyrillic or Greek); domain_not_verified - control is not proven: the response's `record` field is the exact ownership TXT to publish, so publish it and POST again (`DomainNotVerified`), or, for a domain whose mail already goes to a vanity MX hostname this account claims, point every MX record at it and name it as mxHost; account_required or unknown_account (system caller naming the owner); send_receive_exclusive (sendOnly and receiveOnly together describe a domain the platform does nothing for); subdomain_addressing_exclusive (subdomainAddressing on a platform domain, or beside srs, fbl or dmarc); mx_host_unavailable (mxHost is not the `mx` hostname of another domain of the same account, the one answer for every such name); or an invalid aliasOf: alias_self, unknown_domain, alias_cross_account, alias_chain, alias_fbl_exclusive"
           },
           "401": {
             "content": {
@@ -26916,7 +26935,7 @@
                 }
               }
             },
-            "description": "domain_claimed_elsewhere (the caller proved control, but another account holds the domain — an operator must transfer it), domain_unavailable (identical for every other conflict — no tenant enumeration), account_deleted, alias_conflict, or domain_transition_in_progress (retry after the registration settles)"
+            "description": "domain_claimed_elsewhere (the caller proved control, but another account holds the domain — an operator must transfer it), domain_unavailable (identical for every other conflict — no tenant enumeration), account_deleted, alias_conflict, or domain_transition_in_progress (retry after the registration settles, among others when, on a create not proven through its mxHost, that claim was away when the row was written and back when the refusal was explained, so nothing was created (a claim still away answers 400 mx_host_unavailable); also when a PATCH changed the domain's mxHost while its records were checked, so no DNS verdict was stored and sending was not switched on: on a create the domain itself was created, and a retry advances it)"
           },
           "413": {
             "content": {
@@ -26946,7 +26965,7 @@
                 }
               }
             },
-            "description": "verification_unavailable — DNS could not be queried, so control could not be proven either way. Retryable; nothing was created. Or temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "description": "verification_unavailable — DNS could not be queried, so control could not be proven either way: neither the ownership TXT nor, when an mxHost applies, the MX proved it, and at least one of the lookups failed (the resolver was unreachable, or answered SERVFAIL or REFUSED). Retryable; nothing was created. A SERVFAIL that persists usually comes from the domain's own zone (a DNSSEC validation failure or a broken delegation). Or temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before retrying, when the wait is known",
@@ -27253,6 +27272,15 @@
                     "description": "Enable JMAP autodiscovery checks",
                     "type": "boolean"
                   },
+                  "mxHost": {
+                    "description": "A vanity MX hostname claimed by another domain of the same account (that domain's `mx` hostname), so one MX name you run can serve many domains. `/dns/check` then offers it as this domain's MX value, with our MX host still accepted; it counts as live once that claim is verified, and until then only our MX host does. DNS guidance only: mail that reaches our MX is delivered whatever this says. Any name that is not the `mx` hostname of another domain this account holds (and that a domain-scoped key can reach) is refused with the one answer mx_host_unavailable, judged again when the domain is written, so a hostname released or claimed by another domain meanwhile is refused the same way (a create proven through that MX whose TXT lookup failed answers 503 verification_unavailable instead, to be retried). The claiming domain cannot release or replace that hostname while a domain names it. Stored lowercase without a trailing dot. Inert on a send-only domain, which is offered no MX. null clears it. Refused on a domain that claims an `mx` hostname of its own (domain_has_mx_hostname): release it first. Judged on the transition, so a client re-sending the value the domain already has is never refused, and the value is not written again (a body with nothing else answers the domain as it is, or 404 if another account holds it by then). A changed value drops the MX verdicts from dnsStatus until the next check reads them. Not in a body that makes the domain an alias (alias_mx_host_exclusive): set it in its own PATCH",
+                    "maxLength": 253,
+                    "minLength": 1,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "receiveOnly": {
                     "description": "The RECEIVE-ONLY mode — see the create description. `true` drops the send-authentication records from this domain's checklist and verdict; `false` asks for them again. Mutually exclusive with `sendOnly`.",
                     "type": "boolean"
@@ -27327,7 +27355,7 @@
                 }
               }
             },
-            "description": "validation_failed (the body is strict: an unrecognized field is refused, never silently dropped), empty_patch, invalid_domain (an aliasOf that fails domain canonicalization or the mixed-script refusal), send_receive_exclusive (the post-patch state would be both sendOnly and receiveOnly), subdomain_addressing_exclusive (turning subdomainAddressing on for a platform domain, or for one whose post-patch state has srs, fbl or dmarc set), alias_self, unknown_domain (alias target), alias_cross_account (system caller: the target belongs to a different account than the alias domain), alias_chain, or alias_fbl_exclusive"
+            "description": "validation_failed (the body is strict: an unrecognized field is refused, never silently dropped), empty_patch, invalid_domain (an aliasOf that fails domain canonicalization or the mixed-script refusal), send_receive_exclusive (the post-patch state would be both sendOnly and receiveOnly), subdomain_addressing_exclusive (turning subdomainAddressing on for a platform domain, or for one whose post-patch state has srs, fbl or dmarc set), mx_host_unavailable (mxHost is not the `mx` hostname of another domain of the same account, the one answer for every such name), alias_mx_host_exclusive (a body that sets aliasOf to a domain may not carry mxHost), alias_self, unknown_domain (alias target), alias_cross_account (system caller: the target belongs to a different account than the alias domain), alias_chain, or alias_fbl_exclusive"
           },
           "401": {
             "content": {
@@ -27367,7 +27395,7 @@
                 }
               }
             },
-            "description": "domain_in_use, domain_is_alias_target, alias_fbl_exclusive, alias_conflict, account_deleted, or domain_transition_in_progress"
+            "description": "domain_in_use, domain_is_alias_target, alias_fbl_exclusive, alias_conflict, account_deleted, domain_has_mx_hostname (setting mxHost on a domain that claims an `mx` hostname of its own: release it first), or domain_transition_in_progress (among others, the account removed the domain and added it again while this request ran, so nothing was written: retry)"
           },
           "413": {
             "content": {
@@ -27575,6 +27603,16 @@
               }
             },
             "description": "Domain not found or not accessible to this principal"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "domain_transition_in_progress — the domain was removed, added again, its account deleted or its mxHost changed while its records were checked, or its add has not finished, so nothing was stored. Retry: the next check answers for the domain as it is then; while an add is still settling, every check answers this until it does"
           },
           "429": {
             "content": {
@@ -28667,7 +28705,7 @@
                 }
               }
             },
-            "description": "hostname_taken, service_unavailable, or domain_is_alias"
+            "description": "hostname_taken, service_unavailable, domain_is_alias, domain_uses_mx_host (the mx slot only: the domain names another domain's mx hostname as its `mxHost`; clear that first), or hostname_in_use (the mx slot only: replacing the hostname would release one that other domains of the account name as their `mxHost`; point them elsewhere first)"
           },
           "413": {
             "content": {
@@ -28766,6 +28804,16 @@
               }
             },
             "description": "Domain not found, or no hostname claimed for this service"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "hostname_in_use: the mx hostname is named as the `mxHost` of other domains of the account, whose MX guidance would point at a name nothing answers for. Point them elsewhere (or clear their `mxHost`) and release again"
           },
           "502": {
             "content": {
@@ -71929,7 +71977,7 @@
     },
     "/api/v1/system/hostnames": {
       "get": {
-        "description": "Returns feed-eligible hostnames for edge allow-lists: verified rows for the CNAME services, claimed rows for the NS-delegated mx service (system callers only).",
+        "description": "Returns feed-eligible hostnames for system callers. CNAME services list verified names. The mx service lists claimed names by default and verified names, the set eligible for certificate orders, with verified=true.",
         "operationId": "get_SystemHostnameFeed",
         "parameters": [
           {
@@ -71960,6 +72008,20 @@
             }
           },
           {
+            "description": "For mx, true selects verified names, the set eligible for certificate orders. The default mx feed lists every claimed name. CNAME services list verified names either way.",
+            "in": "query",
+            "name": "verified",
+            "required": false,
+            "schema": {
+              "description": "For mx, true selects verified names, the set eligible for certificate orders. The default mx feed lists every claimed name. CNAME services list verified names either way.",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "ETag from previous response",
             "in": "header",
             "name": "if-none-match",
@@ -71979,10 +72041,10 @@
                 }
               }
             },
-            "description": "Page of verified hostnames",
+            "description": "Page of hostnames from the selected feed",
             "headers": {
               "ETag": {
-                "description": "Content hash for revalidation; send it back as If-None-Match",
+                "description": "Validator for the selected feed; send it back as If-None-Match",
                 "schema": {
                   "type": "string"
                 }

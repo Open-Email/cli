@@ -82,7 +82,9 @@ func newDomainListCmd(a *app) *cobra.Command {
 				return err
 			}
 			a.out.Emit(map[string]any{"domains": items, "nextCursor": next}, func(w io.Writer) {
-				headers := []string{"DOMAIN", "ENABLED", "RECEIVING", "SENDING", "FBL", "DMARC RUA", "ALIAS OF"}
+				// MX HOST is where to look before releasing a vanity mx hostname:
+				// core refuses that (hostname_in_use) while any domain names it.
+				headers := []string{"DOMAIN", "ENABLED", "RECEIVING", "SENDING", "FBL", "DMARC RUA", "ALIAS OF", "MX HOST"}
 				if counts {
 					headers = append(headers, "MAILBOXES")
 				}
@@ -93,7 +95,7 @@ func newDomainListCmd(a *app) *cobra.Command {
 				for _, d := range items {
 					row := []string{
 						d.Domain, boolYN(d.Enabled), boolYN(d.Receiving), boolYN(d.Sending),
-						boolYN(d.FBL), boolYN(d.DMARC), strOr(d.AliasOf, "—"),
+						boolYN(d.FBL), boolYN(d.DMARC), strOr(d.AliasOf, "—"), strOr(d.MxHost, "—"),
 					}
 					if counts {
 						mc := "—"
@@ -134,7 +136,7 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 		enabled, sendVerified, fbl, dmarc, platform bool
 		jmap, dav, itip, sendOnly, receiveOnly      bool
 		subaddressing                               bool
-		aliasOf, account                            string
+		aliasOf, account, mxHost                    string
 	)
 	cmd := &cobra.Command{
 		Use:   "create <domain>",
@@ -149,6 +151,13 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 			"mailboxes to it is relayed to its MX like any other address, group members there are forwards), " +
 			"the MX record is left out of the DNS checklist, and mail reaching OpenEmail's MX for it directly is refused. " +
 			"Flip it later with `domains update --send-only=false`.\n\n" +
+			"--mx-host names a vanity MX hostname that ANOTHER domain of this account claims (its mx hostname, " +
+			"`domains hostnames set <that-domain> mx <hostname>`), so one MX name serves many domains. The DNS " +
+			"checklist then asks for an MX record pointing at it, with OpenEmail's MX host still accepted, and counts " +
+			"it live once that claim is verified. Delivery follows the domain's receiving settings. With --send-only, " +
+			"the checklist has no MX record. Existing DNS can prove control without a TXT record when every MX record names " +
+			"the hostname and the claiming domain is eligible to lend proof. A re-run without --mx-host proves with the hostname the domain stores. " +
+			"A re-run never changes it on a domain that exists; use `domains update --mx-host`.\n\n" +
 			"System keys must choose ownership explicitly: --account <id> for a tenant domain, or " +
 			"--platform for a platform domain owned by no account (operator-only; invisible to every tenant). " +
 			"Account keys need neither — they always own what they create.",
@@ -181,6 +190,14 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 				}
 				in.AliasOf = &aliasOf
 			}
+			// A domain being created has no MX host to clear, so an empty one
+			// means nothing; core would answer it 400 validation_failed.
+			if cmd.Flags().Changed("mx-host") {
+				if mxHost == "" {
+					return usageError(errors.New("--mx-host must not be empty"))
+				}
+				in.MxHost = &mxHost
+			}
 			if cmd.Flags().Changed("account") {
 				if account == "" {
 					return usageError(errors.New("--account must not be empty"))
@@ -199,6 +216,16 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 						fmt.Fprintln(w, "Publish this DNS record, then run the same command again:")
 						fmt.Fprintln(w)
 						printDNSRecords(w, a.out, []coreapi.DNSRecordCheck{{DNSRecord: rec}}, false)
+						// Core's record stays the TXT whichever route failed, so the
+						// MX route is the CLI's to name, and only for a hostname the
+						// user typed: a re-run without the flag proves with the stored
+						// one, which this side does not know.
+						if in.MxHost != nil {
+							fmt.Fprintln(w)
+							fmt.Fprintf(w, "You can also prove control through existing DNS when every MX record of %s already names %s.\n", args[0], *in.MxHost)
+							fmt.Fprintln(w, a.out.Dim("That proves control while "+*in.MxHost+" is claimed by another domain of this account whose own control is proven (its claim verified, or that domain not itself created through an MX proof)."))
+							fmt.Fprintln(w, "Keep the current mail routing in place until the domain and its recipients are ready to receive here.")
+						}
 					})
 					return errSilent
 				}
@@ -223,6 +250,7 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 	cmd.Flags().BoolVar(&itip, "itip", true, "inbound iTIP auto-apply (on by default): file arriving invitations into the recipient's calendar and let CalDAV clients such as Apple Calendar invite through the server; --itip=false leaves arriving invitations as ordinary mail")
 	cmd.Flags().BoolVar(&subaddressing, "subaddressing", true, "plus-addressing (on by default): mail to alice+anything@ reaches alice@, and alice+*@ is a permitted sender family; --subaddressing=false makes + an ordinary character on this domain")
 	cmd.Flags().StringVar(&aliasOf, "alias-of", "", "make this domain an alias of another")
+	cmd.Flags().StringVar(&mxHost, "mx-host", "", "vanity MX hostname another domain of this account claims (its mx hostname): the DNS checklist asks for an MX record pointing at it, and existing MX records that all name it can prove control without a TXT record. On a re-run for a domain that exists it is still checked and used to prove control, but never stored; change it with domains update --mx-host")
 	cmd.Flags().StringVar(&account, "account", "", "owning account id (system keys; account keys always own their domains)")
 	cmd.Flags().BoolVar(&platform, "platform", false, "platform domain owned by no account (system keys only; invisible to tenants)")
 	if eagerProfileRole() != coreapi.PrincipalSystem {
@@ -304,15 +332,20 @@ func newDomainUpdateCmd(a *app) *cobra.Command {
 		jmap, dav, itip       bool
 		subaddressing         bool
 		sendOnly, receiveOnly bool
-		aliasOf               string
+		aliasOf, mxHost       string
 		clearAlias            bool
+		clearMxHost           bool
 	)
 	cmd := &cobra.Command{
 		Use:   "update <domain>",
 		Short: "Update a domain",
 		Long: "Update a domain's own settings. Sending is earned from DNS (re-run `domains create`), and " +
 			"holding or stopping it is an operator action: openemail admin hold domain <domain> --pause|--stop, " +
-			"openemail admin verify-sending <domain>.",
+			"openemail admin verify-sending <domain>.\n\n" +
+			"--mx-host points the DNS checklist's MX record at a vanity MX hostname that ANOTHER domain of this " +
+			"account claims (its mx hostname); --clear-mx-host goes back to OpenEmail's MX host. A domain that claims " +
+			"an mx hostname of its own cannot also name one: release its own first (`domains hostnames delete <domain> mx`). " +
+			"Neither flag combines with --alias-of: make the domain an alias and set its MX host in two updates.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := a.authedClient()
@@ -321,6 +354,15 @@ func newDomainUpdateCmd(a *app) *cobra.Command {
 			}
 			if clearAlias && cmd.Flags().Changed("alias-of") {
 				return usageError(errors.New("--clear-alias and --alias-of are mutually exclusive"))
+			}
+			if clearMxHost && cmd.Flags().Changed("mx-host") {
+				return usageError(errors.New("--clear-mx-host and --mx-host are mutually exclusive"))
+			}
+			// Core refuses a body that makes the domain an alias and carries
+			// mxHost at all, a null included (400 alias_mx_host_exclusive), so
+			// nothing half-applies. Said here, before the request.
+			if cmd.Flags().Changed("alias-of") && (clearMxHost || cmd.Flags().Changed("mx-host")) {
+				return usageError(errors.New("--alias-of cannot be combined with --mx-host or --clear-mx-host: make the domain an alias and set its MX host in two updates"))
 			}
 			patch := map[string]any{}
 			if cmd.Flags().Changed("enabled") {
@@ -363,6 +405,14 @@ func newDomainUpdateCmd(a *app) *cobra.Command {
 				}
 				patch["aliasOf"] = aliasOf
 			}
+			if clearMxHost {
+				patch["mxHost"] = nil
+			} else if cmd.Flags().Changed("mx-host") {
+				if mxHost == "" {
+					return usageError(errors.New("--mx-host must not be empty; use --clear-mx-host to remove the MX host"))
+				}
+				patch["mxHost"] = mxHost
+			}
 			if len(patch) == 0 {
 				return usageError(errors.New("nothing to update"))
 			}
@@ -388,6 +438,8 @@ func newDomainUpdateCmd(a *app) *cobra.Command {
 	cmd.Flags().BoolVar(&subaddressing, "subaddressing", true, "set plus-addressing: whether mail to alice+anything@ reaches alice@ and alice+*@ may send (on by default); --subaddressing=false makes + an ordinary character on this domain")
 	cmd.Flags().StringVar(&aliasOf, "alias-of", "", "make this domain an alias of another")
 	cmd.Flags().BoolVar(&clearAlias, "clear-alias", false, "clear the alias (make it a normal domain)")
+	cmd.Flags().StringVar(&mxHost, "mx-host", "", "point the DNS checklist's MX record at a vanity MX hostname another domain of this account claims (its mx hostname); refused while this domain claims an mx hostname of its own")
+	cmd.Flags().BoolVar(&clearMxHost, "clear-mx-host", false, "clear the MX host: the DNS checklist asks for OpenEmail's MX host again")
 	return cmd
 }
 
@@ -554,6 +606,7 @@ func printDomain(w io.Writer, p *Printer, d *coreapi.Domain) {
 		{"Inbound iTIP", boolYN(d.ITIP)},
 		{"Plus-addressing", boolYN(d.Subaddressing)},
 		{"Alias of", strOr(d.AliasOf, "—")},
+		{"MX host", mxHostLine(d)},
 		{"Account", strOr(d.AccountID, "platform (no account)")},
 		{"Created", fmtEpoch(d.CreatedAt)},
 	}
@@ -589,6 +642,7 @@ func printDNSRecords(w io.Writer, p *Printer, records []coreapi.DNSRecordCheck, 
 		head = append(head, "LIVE")
 	}
 	rows := make([][]string, 0, len(records))
+	var notes []string
 	for _, r := range records {
 		value := r.Value
 		// MX and SRV carry their numeric fields outside `value`, exactly as a DNS
@@ -605,13 +659,19 @@ func printDNSRecords(w io.Writer, p *Printer, records []coreapi.DNSRecordCheck, 
 		if r.Port != nil {
 			value = fmt.Sprintf("%s (port %d)", value, *r.Port)
 		}
-		// Core scores this record against value ∪ accept, so an alternate is not
-		// trivia: a domain that claimed a vanity DAV hostname but still publishes
-		// the platform target is LIVE while the VALUE column names a host it has
-		// never published. Printing only the preferred target would have the
-		// customer "fix" a working record.
+		// Accept lists the other values core counts as live, so an alternate is
+		// not trivia: a domain that claimed a vanity DAV hostname but still
+		// publishes the platform target is LIVE while the VALUE column names a
+		// host it has never published. Printing only the preferred target would
+		// have the customer "fix" a working record. Usually core scores value ∪
+		// accept, but not always: on an MX whose vanity hostname is not verified
+		// yet only the accept values count, and only the record's purpose says
+		// so. Hence every row with alternates gets its purpose under the table.
 		if len(r.Accept) > 0 {
 			value = fmt.Sprintf("%s [or %s]", value, strings.Join(r.Accept, ", "))
+			if r.Purpose != "" {
+				notes = append(notes, fmt.Sprintf("%s %s: %s", r.Kind, r.Name, r.Purpose))
+			}
 		}
 		row := []string{r.Kind, r.Type, r.Name, value, boolYN(r.Required)}
 		if withLiveness {
@@ -620,6 +680,13 @@ func printDNSRecords(w io.Writer, p *Printer, records []coreapi.DNSRecordCheck, 
 		rows = append(rows, row)
 	}
 	printTable(w, p, head, rows)
+	if len(notes) > 0 {
+		fmt.Fprintln(w)
+		for _, n := range notes {
+			// Core's words, so sanitized as the table cells are.
+			fmt.Fprintln(w, sanitizeCell(n))
+		}
+	}
 }
 
 // printOnboardingNext tells the customer what is left. Sending is EARNED by
@@ -656,6 +723,21 @@ func receiveMode(d *coreapi.Domain) string {
 		return "no — domain disabled"
 	}
 	return "no — send-only (inbound MX elsewhere; mail for it is relayed there)"
+}
+
+// mxHostLine shows the vanity MX hostname the domain's MX guidance names. On a
+// send-only domain it says why no MX record is asked for, so a hostname beside
+// "receiving: no" does not read as a setting that failed. Core keeps it there,
+// and a re-run of create still proves control with it.
+func mxHostLine(d *coreapi.Domain) string {
+	h := strOr(d.MxHost, "")
+	switch {
+	case h == "":
+		return "—"
+	case d.SendOnly:
+		return h + " (no MX record is asked for while send-only)"
+	}
+	return h
 }
 
 // sendingMode is the same courtesy for the other direction, in the order a

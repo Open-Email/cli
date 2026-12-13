@@ -76,6 +76,9 @@ func domainsDesc() resourceDesc {
 				{k: "send records verified", v: yn(d.SendVerified)},
 				{k: "send hold", v: strOr(d.SendHold, "none")},
 				{k: "alias of", v: strOr(d.AliasOf, "—")},
+				// Another domain's vanity mx hostname, named as this domain's
+				// MX guidance (core#1068).
+				{k: "mx host", v: strOr(d.MxHost, "—")},
 				{k: "fbl", v: yn(d.FBL)},
 				{k: "dmarc ingestion", v: yn(d.DMARC)},
 				{k: "account", v: strOr(d.AccountID, "platform (no account)")},

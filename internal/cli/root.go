@@ -302,6 +302,24 @@ func errorHint(ae *coreapi.APIError, mailboxBearer bool) string {
 		// The caller proved control, so core told them the truth rather than
 		// hiding behind the anti-enumeration 409. There is no self-service move.
 		return "you control this domain's DNS, but another account holds it here — contact support to have it transferred"
+	// A domain's mxHost (core#1068): the vanity mx hostname of ANOTHER domain
+	// of the account, named as this domain's MX guidance. Core answers one
+	// code for every name it will not take, so the hint says what a name it
+	// takes is rather than guessing which rule missed.
+	case "mx_host_unavailable":
+		return "an MX host must be the mx hostname ANOTHER domain of this account claims, within this key's domains — claim it on that domain first (openemail domains hostnames set <that-domain> mx <hostname>), then name it here"
+	case "alias_mx_host_exclusive":
+		return "a domain cannot be made an alias and given an MX host in one change — run the two as separate domains update commands"
+	case "domain_has_mx_hostname":
+		d := domainInPath(ae.Path, "<domain>")
+		return fmt.Sprintf("%s claims an mx hostname of its own, so it cannot point at another domain's — release its own first: openemail domains hostnames delete %s mx", d, d)
+	case "domain_uses_mx_host":
+		d := domainInPath(ae.Path, "<domain>")
+		return fmt.Sprintf("%s names another domain's mx hostname as its MX host — clear that first: openemail domains update %s --clear-mx-host", d, d)
+	case "hostname_in_use":
+		// Core names no domains here, on purpose, so the hint points at where
+		// each domain's MX host is shown.
+		return "other domains of this account name this mx hostname as their MX host — point them elsewhere first (openemail domains update <other-domain> --clear-mx-host, or --mx-host <another-hostname>); openemail domains list shows each domain's MX HOST"
 	case "system_credentials_required":
 		path := strings.Split(strings.Trim(strings.TrimPrefix(ae.Path, "/api/v1"), "/"), "/")
 		if len(path) >= 2 && path[0] == "identities" {
@@ -432,6 +450,16 @@ func errorHint(ae *coreapi.APIError, mailboxBearer bool) string {
 		return "a pickup source for this server and username already exists on this mailbox"
 	}
 	return ""
+}
+
+// domainInPath returns the domain a /domains/<domain>/... request named, or
+// fallback when the path names none.
+func domainInPath(path, fallback string) string {
+	parts := strings.Split(strings.Trim(strings.TrimPrefix(path, "/api/v1"), "/"), "/")
+	if len(parts) >= 2 && parts[0] == "domains" && parts[1] != "" {
+		return parts[1]
+	}
+	return fallback
 }
 
 // waitWords says a wait core answered in seconds: in seconds under two minutes,
