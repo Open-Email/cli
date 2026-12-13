@@ -127,7 +127,7 @@ func TestDomainCreateNotVerifiedNamesTheMXRoute(t *testing.T) {
 		t.Fatalf("want the rendered refusal (errSilent), got %v", err)
 	}
 	got := out.String()
-	for _, want := range []string{"_openemail.customer.test", "every MX record", "mx.provider.test"} {
+	for _, want := range []string{"_openemail.customer.test", "every MX record of customer.test already names mx.provider.test", "Keep the current mail routing in place"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("refusal output lacks %q:\n%s", want, got)
 		}

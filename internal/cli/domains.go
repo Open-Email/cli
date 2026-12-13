@@ -154,10 +154,9 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 			"--mx-host names a vanity MX hostname that ANOTHER domain of this account claims (its mx hostname, " +
 			"`domains hostnames set <that-domain> mx <hostname>`), so one MX name serves many domains. The DNS " +
 			"checklist then asks for an MX record pointing at it, with OpenEmail's MX host still accepted, and counts " +
-			"it live once that claim is verified. It is DNS guidance only: mail reaching OpenEmail's MX is delivered " +
-			"either way. It is allowed beside --send-only, where it waits, since a send-only domain is asked for no " +
-			"MX record. It also proves control without the TXT record: when every MX record of the domain names that " +
-			"hostname, and no other host, the domain is created. A re-run without --mx-host proves with the hostname the domain stores. " +
+			"it live once that claim is verified. Delivery follows the domain's receiving settings. With --send-only, " +
+			"the checklist has no MX record. Existing DNS can prove control without a TXT record when every MX record names " +
+			"the hostname and the claiming domain is eligible to lend proof. A re-run without --mx-host uses the hostname the domain stores for that proof. " +
 			"A re-run never changes it on a domain that exists; use `domains update --mx-host`.\n\n" +
 			"System keys must choose ownership explicitly: --account <id> for a tenant domain, or " +
 			"--platform for a platform domain owned by no account (operator-only; invisible to every tenant). " +
@@ -223,8 +222,9 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 						// one, which this side does not know.
 						if in.MxHost != nil {
 							fmt.Fprintln(w)
-							fmt.Fprintf(w, "Or point every MX record of %s at %s, with no other host beside it, then run the same command again.\n", args[0], *in.MxHost)
+							fmt.Fprintf(w, "You can also prove control through existing DNS when every MX record of %s already names %s.\n", args[0], *in.MxHost)
 							fmt.Fprintln(w, a.out.Dim("That proves control while "+*in.MxHost+" is claimed by another domain of this account whose own control is proven (its claim verified, or that domain not itself created through an MX proof)."))
+							fmt.Fprintln(w, "Keep the current mail routing in place until the domain and its recipients are ready to receive here.")
 						}
 					})
 					return errSilent
@@ -250,7 +250,7 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 	cmd.Flags().BoolVar(&itip, "itip", true, "inbound iTIP auto-apply (on by default): file arriving invitations into the recipient's calendar and let CalDAV clients such as Apple Calendar invite through the server; --itip=false leaves arriving invitations as ordinary mail")
 	cmd.Flags().BoolVar(&subaddressing, "subaddressing", true, "plus-addressing (on by default): mail to alice+anything@ reaches alice@, and alice+*@ is a permitted sender family; --subaddressing=false makes + an ordinary character on this domain")
 	cmd.Flags().StringVar(&aliasOf, "alias-of", "", "make this domain an alias of another")
-	cmd.Flags().StringVar(&mxHost, "mx-host", "", "vanity MX hostname another domain of this account claims (its mx hostname): the DNS checklist asks for an MX record pointing at it, and every MX record already naming it proves control without the TXT record. On a re-run for a domain that exists it is still checked and used to prove control, but never stored; change it with domains update --mx-host")
+	cmd.Flags().StringVar(&mxHost, "mx-host", "", "vanity MX hostname another domain of this account claims (its mx hostname): the DNS checklist asks for an MX record pointing at it, and existing MX records that all name it can prove control without a TXT record. On a re-run for a domain that exists it is still checked and used to prove control, but never stored; change it with domains update --mx-host")
 	cmd.Flags().StringVar(&account, "account", "", "owning account id (system keys; account keys always own their domains)")
 	cmd.Flags().BoolVar(&platform, "platform", false, "platform domain owned by no account (system keys only; invisible to tenants)")
 	if eagerProfileRole() != coreapi.PrincipalSystem {
