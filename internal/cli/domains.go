@@ -156,7 +156,7 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 			"checklist then asks for an MX record pointing at it, with OpenEmail's MX host still accepted, and counts " +
 			"it live once that claim is verified. Delivery follows the domain's receiving settings. With --send-only, " +
 			"the checklist has no MX record. Existing DNS can prove control without a TXT record when every MX record names " +
-			"the hostname and the claiming domain is eligible to lend proof. A re-run without --mx-host uses the hostname the domain stores for that proof. " +
+			"the hostname and the claiming domain is eligible to lend proof. A re-run without --mx-host proves with the hostname the domain stores. " +
 			"A re-run never changes it on a domain that exists; use `domains update --mx-host`.\n\n" +
 			"System keys must choose ownership explicitly: --account <id> for a tenant domain, or " +
 			"--platform for a platform domain owned by no account (operator-only; invisible to every tenant). " +
