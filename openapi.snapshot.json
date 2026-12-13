@@ -4421,7 +4421,7 @@
                 "type": "string"
               },
               "ok": {
-                "description": "Absent = liveness unknown (resolver unreachable), distinct from false. DMARC: true only when exactly one DMARC record applies and it publishes a policy (a valid p= and, where written, a valid sp=; or a rua, read as p=none). With two or more, receivers apply no DMARC, so it is false and `found` lists each. With none at the domain's own name, a parent's applies, as receivers fall back to it (`inheritedFrom`)",
+                "description": "Absent = liveness unknown (the resolver was unreachable, or answered SERVFAIL or REFUSED), distinct from false. DMARC: true only when exactly one DMARC record applies and it publishes a policy (a valid p= and, where written, a valid sp=; or a rua, read as p=none). With two or more, receivers apply no DMARC, so it is false and `found` lists each. With none at the domain's own name, a parent's applies, as receivers fall back to it (`inheritedFrom`)",
                 "type": "boolean"
               },
               "policy": {
@@ -26965,7 +26965,7 @@
                 }
               }
             },
-            "description": "verification_unavailable — DNS could not be queried, so control could not be proven either way: neither the ownership TXT nor, when an mxHost applies, the MX proved it, and at least one of the lookups failed. Retryable; nothing was created. Or temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "description": "verification_unavailable — DNS could not be queried, so control could not be proven either way: neither the ownership TXT nor, when an mxHost applies, the MX proved it, and at least one of the lookups failed (the resolver was unreachable, or answered SERVFAIL or REFUSED). Retryable; nothing was created. A SERVFAIL that persists usually comes from the domain's own zone (a DNSSEC validation failure or a broken delegation). Or temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before retrying, when the wait is known",
