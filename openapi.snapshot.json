@@ -27604,6 +27604,16 @@
             },
             "description": "Domain not found or not accessible to this principal"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "domain_transition_in_progress — the domain was removed, added again or its account deleted while its records were checked, or its add has not finished, so nothing was stored. Retry: the next check answers for the domain as it is then; while an add is still settling, every check answers this until it does"
+          },
           "429": {
             "content": {
               "application/json": {
