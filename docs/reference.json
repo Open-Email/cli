@@ -79,7 +79,7 @@
         "account"
       ],
       "group": "directory",
-      "short": "Show tenant account details and sending usage",
+      "short": "Show tenant account details and sending usage, and manage sending modes",
       "commands": [
         {
           "name": "delete",
@@ -96,6 +96,66 @@
               "shorthand": "y",
               "type": "bool",
               "usage": "confirm --purge"
+            }
+          ]
+        },
+        {
+          "name": "dkim-keys",
+          "path": "openemail accounts dkim-keys",
+          "usage": "openemail accounts dkim-keys",
+          "short": "Import and manage the account's own DKIM signing keys",
+          "long": "The account's own DKIM keys, for domains that sign with the provider's key\nunder the provider's own selector (`domains update <domain> --dkim key:<id>`).\nEach such domain publishes the key's TXT record at\n`<selector>._domainkey.<domain>`. Not the platform key (`admin dkim`), and not\nAPI keys (`keys`). Importing and deleting need the account's sending modes\nopen and a key minted without rights. Keys are immutable and hold no private\nmaterial on the way out.",
+          "commands": [
+            {
+              "name": "delete",
+              "path": "openemail accounts dkim-keys delete",
+              "usage": "openemail accounts dkim-keys delete <dkimKeyId> [flags]",
+              "aliases": [
+                "rm"
+              ],
+              "short": "Delete a DKIM key no domain names",
+              "long": "Delete one of the account's DKIM keys. Refused while any domain names it\n(409 dkim_key_in_use). Wait ten minutes after moving the last domain off it:\nuntil then relays may still sign with it, and without it that mail would\nleave unsigned.",
+              "flags": [
+                {
+                  "name": "yes",
+                  "shorthand": "y",
+                  "type": "bool",
+                  "usage": "skip the confirmation prompt"
+                }
+              ]
+            },
+            {
+              "name": "get",
+              "path": "openemail accounts dkim-keys get",
+              "usage": "openemail accounts dkim-keys get <dkimKeyId>",
+              "aliases": [
+                "show"
+              ],
+              "short": "Show a DKIM key and the TXT record its domains publish"
+            },
+            {
+              "name": "import",
+              "path": "openemail accounts dkim-keys import",
+              "usage": "openemail accounts dkim-keys import <selector> [flags]",
+              "short": "Import a private key to sign the account's domains under selector",
+              "long": "Import an RSA private key (1024 to 4096 bits) as an unencrypted PEM, PKCS#8\n(BEGIN PRIVATE KEY) or PKCS#1 (BEGIN RSA PRIVATE KEY). The key is read from\n--private-key-file only, never from an argument, and never echoed; `-` reads\na pipe, and a terminal is refused. An encrypted key is refused: decrypt it\nwith `openssl pkey -in key.pem -out plain.pem` first.\n\nThe selector is the provider's own (oe1 and oe2 are the platform's), and\nseveral keys may share one. Not retried after a 503: a replay could store a\nsecond key, so list the keys before running it again. Prints the TXT record\neach domain that signs with the key publishes.",
+              "example": "  openemail accounts dkim-keys import s2026 --private-key-file key.pem\n  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openemail accounts dkim-keys import s2026 --private-key-file -",
+              "flags": [
+                {
+                  "name": "private-key-file",
+                  "type": "string",
+                  "usage": "file holding the unencrypted PEM private key, or - to read a pipe (never a terminal)"
+                }
+              ]
+            },
+            {
+              "name": "list",
+              "path": "openemail accounts dkim-keys list",
+              "usage": "openemail accounts dkim-keys list",
+              "aliases": [
+                "ls"
+              ],
+              "short": "List the account's DKIM keys, oldest first"
             }
           ]
         },
@@ -177,6 +237,76 @@
           ]
         },
         {
+          "name": "selector-sets",
+          "path": "openemail accounts selector-sets",
+          "usage": "openemail accounts selector-sets",
+          "short": "Make and manage the account's selector sets (a provider's own DKIM selector names)",
+          "long": "A selector set pairs the platform's two rotating DKIM selectors, oe1 and oe2,\nwith a provider's own names under one of its domains (the target). A customer\ndomain naming the set (`domains update <domain> --dkim set:<id>`) keeps a CNAME\nat each `<alias>._domainkey.<domain>` to `<alias>._domainkey.<target>`, and the\nprovider publishes once, at each name under the target, a CNAME to the paired\nplatform name. Mail is signed with the platform's key under the provider's\nnames. `accounts sending-health <accountId>` checks the provider's half.\nMaking and deleting need the account's sending modes open and a key minted\nwithout rights. Sets are immutable: to change one, make a new set, move the\ndomains, delete the old.",
+          "commands": [
+            {
+              "name": "create",
+              "path": "openemail accounts selector-sets create",
+              "usage": "openemail accounts selector-sets create [flags]",
+              "short": "Make a selector set pairing oe1 and oe2 with the provider's own names",
+              "long": "Make a selector set. --oe1 is the provider's name that leads to the platform's\noe1, --oe2 the one that leads to oe2; the two must differ, and neither may be\noe1 or oe2 itself. --target is the provider's domain the names live under.\n\nEvery run makes a NEW set, even with the same values, and a create is not\nretried after a 503: list the sets before running it again.",
+              "example": "  openemail accounts selector-sets create --target provider.example --oe1 gm0 --oe2 gm1",
+              "flags": [
+                {
+                  "name": "oe1",
+                  "type": "string",
+                  "usage": "the provider's selector name that leads to the platform's oe1"
+                },
+                {
+                  "name": "oe2",
+                  "type": "string",
+                  "usage": "the provider's selector name that leads to the platform's oe2"
+                },
+                {
+                  "name": "target",
+                  "type": "string",
+                  "usage": "the provider's domain the selector names live under, like provider.example"
+                }
+              ]
+            },
+            {
+              "name": "delete",
+              "path": "openemail accounts selector-sets delete",
+              "usage": "openemail accounts selector-sets delete <selectorSetId> [flags]",
+              "aliases": [
+                "rm"
+              ],
+              "short": "Delete a selector set no domain names",
+              "long": "Delete one of the account's selector sets. Refused while any domain names it\n(409 selector_set_in_use). Wait ten minutes after moving the last domain off\nit: until then relays may still sign under its names, and without it that\nmail would leave unsigned.",
+              "flags": [
+                {
+                  "name": "yes",
+                  "shorthand": "y",
+                  "type": "bool",
+                  "usage": "skip the confirmation prompt"
+                }
+              ]
+            },
+            {
+              "name": "get",
+              "path": "openemail accounts selector-sets get",
+              "usage": "openemail accounts selector-sets get <selectorSetId>",
+              "aliases": [
+                "show"
+              ],
+              "short": "Show a selector set and the names its provider publishes"
+            },
+            {
+              "name": "list",
+              "path": "openemail accounts selector-sets list",
+              "usage": "openemail accounts selector-sets list",
+              "aliases": [
+                "ls"
+              ],
+              "short": "List the account's selector sets, oldest first"
+            }
+          ]
+        },
+        {
           "name": "send-usage",
           "path": "openemail accounts send-usage",
           "usage": "openemail accounts send-usage <accountId>",
@@ -185,6 +315,40 @@
           ],
           "short": "Show an account's send-allowance usage for the current window",
           "long": "What the account has SENT and how many mailboxes it has MINTED in the rolling\n24h window, plus the caps in force and whether sending is disabled.\n\n`accounts traffic` shows what went out; this shows what is LEFT. When a tenant\nreports an unexplained 429, this is usually where the reason is — the\nper-mailbox reading looks healthy while the account total is exhausted."
+        },
+        {
+          "name": "sending-health",
+          "path": "openemail accounts sending-health",
+          "usage": "openemail accounts sending-health <accountId>",
+          "aliases": [
+            "health"
+          ],
+          "short": "Check that the account's SPF include and selector-set chains reach the platform",
+          "long": "Read whether the account's own records reach the platform's: the SPF include's\nrecord must include the platform's, and each selector set's two names under\nits target must lead, through CNAMEs, to the paired oe1 and oe2 names within\nfive hops. Keep those chains to four: each customer domain's own alias adds\none, and its check counts five from there. It reports and gates nothing.\n\nLIVE is yes, no, or ? when the lookup failed (unknown, not broken). A reading\nis reused for up to a minute; a fresh one spends the account's DNS check budget\n(429 rate_limited past it). --json prints core's body unchanged."
+        },
+        {
+          "name": "spf-include",
+          "path": "openemail accounts spf-include",
+          "usage": "openemail accounts spf-include",
+          "short": "Set or clear the SPF include the account's domains name in bounce mode sender",
+          "long": "The hostname the account's domains authorize at their apex with\n`include:<hostname>` while in bounce mode sender (`domains update <domain>\n--bounce sender`). The hostname's own SPF record must include the platform's;\n`accounts sending-health <accountId>` checks that it does. Setting it needs the\naccount's sending modes open (an operator's `accounts update --sending-modes\ntrue`) and a key minted without rights. There is no read of its own: the value\nshows in `accounts get`.",
+          "commands": [
+            {
+              "name": "clear",
+              "path": "openemail accounts spf-include clear",
+              "usage": "openemail accounts spf-include clear",
+              "short": "Clear the account's SPF include",
+              "long": "Remove the account's SPF include. Refused while any of its domains is in\nbounce mode sender (409 spf_include_in_use): move those domains back to\n`--bounce default` first."
+            },
+            {
+              "name": "set",
+              "path": "openemail accounts spf-include set",
+              "usage": "openemail accounts spf-include set <hostname>",
+              "short": "Set the account's SPF include",
+              "long": "Store the hostname the account's domains name with `include:<hostname>`. Core\nnormalizes it (lowercase, no trailing dot) and prints the stored form. While a\ndomain is in bounce mode sender only the value already held is accepted\n(409 spf_include_in_use): move those domains back to `--bounce default`\nfirst. Setting the value already held succeeds.",
+              "example": "  openemail accounts spf-include set spf.provider.example"
+            }
+          ]
         },
         {
           "name": "traffic",

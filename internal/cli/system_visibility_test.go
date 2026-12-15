@@ -60,6 +60,20 @@ func TestSystemVisibilityGating(t *testing.T) {
 		}
 
 		// Accounts delete --purge flag should be hidden.
+		// The account half of sending modes (core#1068) is for account keys:
+		// none of it may hide from one. The operator gate rides on `update`,
+		// hidden above.
+		for _, name := range []string{"spf-include", "sending-health", "dkim-keys", "selector-sets"} {
+			sub := findSubcommand(accCmd, name)
+			if sub == nil {
+				t.Errorf("accounts %s subcommand not found", name)
+				continue
+			}
+			if sub.Hidden {
+				t.Errorf("accounts %s must NOT be hidden for account role", name)
+			}
+		}
+
 		delCmd := findSubcommand(accCmd, "delete")
 		if delCmd == nil {
 			t.Fatal("accounts delete command not found")

@@ -55,6 +55,8 @@ var collections = map[string]resourceNoun{
 	"templates":     {"template", "openemail templates list", kindSlug},
 	"variants":      {"variant", "", kindLang},
 	"mail-slots":    {"mail slot", "openemail admin mail-slots list", kindSlug},
+	"dkim-keys":     {"DKIM key", "openemail accounts dkim-keys list", kindULID},
+	"selector-sets": {"selector set", "openemail accounts selector-sets list", kindULID},
 }
 
 // pathLiterals are the segments core's routes spell out — a segment that

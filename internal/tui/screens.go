@@ -631,6 +631,10 @@ func accountsDesc() resourceDesc {
 				// four screens is how accounts end up half-provisioned.
 				{k: "storage pool", v: storagePoolOr(a.StorageLimitBytes)},
 				{k: "vanity hostnames", v: yn(a.VanityHosts)},
+				// core#1068: the operator gate and the include the account's
+				// domains name in bounce mode sender.
+				{k: "sending modes", v: sendingModesOr(a.SendingModes)},
+				{k: "spf include", v: strOr(a.SpfInclude, "none")},
 				{k: "created", v: fmtEpoch(a.CreatedAt)},
 				{k: "last activity", v: accountActivityOr(a)},
 			}
@@ -1113,4 +1117,13 @@ func trafficDesc(domain string) resourceDesc {
 			}},
 		},
 	}
+}
+
+// sendingModesOr reads the sending-modes gate; nil is a core that predates
+// it, which is not "no".
+func sendingModesOr(v *bool) string {
+	if v == nil {
+		return "not reported"
+	}
+	return yn(*v)
 }
