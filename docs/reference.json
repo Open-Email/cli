@@ -2586,7 +2586,7 @@
           "path": "openemail domains create",
           "usage": "openemail domains create <domain> [flags]",
           "short": "Create a domain",
-          "long": "Create a domain. Booleans default to core's values when omitted (enabled true; send-only/fbl/dmarc false); pass e.g. --send-only or --enabled=false to override.\n\nSending is EARNED, not set: publish the bounce and DKIM records and re-run this command. --send-verified is the operator override for a platform domain that never onboards (system keys only; ignored for account keys).\n\n--send-only creates a SEND-ONLY domain: its mailboxes stay with another provider and only sending moves here. The platform then treats the domain as external for delivery (mail from your own mailboxes to it is relayed to its MX like any other address, group members there are forwards), the MX record is left out of the DNS checklist, and mail reaching OpenEmail's MX for it directly is refused. Flip it later with `domains update --send-only=false`.\n\n--mx-host names a vanity MX hostname that ANOTHER domain of this account claims (its mx hostname, `domains hostnames set <that-domain> mx <hostname>`), so one MX name serves many domains. The DNS checklist then asks for an MX record pointing at it, with OpenEmail's MX host still accepted, and counts it live once that claim is verified. Delivery follows the domain's receiving settings. With --send-only, the checklist has no MX record. Existing DNS can prove control without a TXT record when every MX record names the hostname and the claiming domain is eligible to lend proof. A re-run without --mx-host proves with the hostname the domain stores. A re-run never changes it on a domain that exists; use `domains update --mx-host`.\n\nSystem keys must choose ownership explicitly: --account <id> for a tenant domain, or --platform for a platform domain owned by no account (operator-only; invisible to every tenant). Account keys need neither — they always own what they create.",
+          "long": "Create a domain. Booleans default to core's values when omitted (enabled true; send-only/fbl/dmarc false); pass e.g. --send-only or --enabled=false to override.\n\nSending is EARNED, not set: publish the bounce and DKIM records and re-run this command. --send-verified is the operator override for a platform domain that never onboards (system keys only; ignored for account keys).\n\n--send-only creates a SEND-ONLY domain: its mailboxes stay with another provider and only sending moves here. The platform then treats the domain as external for delivery (mail from your own mailboxes to it is relayed to its MX like any other address, group members there are forwards), the MX record is left out of the DNS checklist, and mail reaching OpenEmail's MX for it directly is refused. Flip it later with `domains update --send-only=false`.\n\n--mx-host names a vanity MX hostname that ANOTHER domain of this account claims (its mx hostname, `domains hostnames set <that-domain> mx <hostname>`), so one MX name serves many domains. The DNS checklist then asks for an MX record pointing at it, with OpenEmail's MX host still accepted, and counts it live once that claim is verified. Delivery follows the domain's receiving settings. With --send-only, the checklist has no MX record. Existing DNS can prove control without a TXT record when every MX record names the hostname and the claiming domain is eligible to lend proof. A re-run without --mx-host proves with the hostname the domain stores. A re-run never changes it on a domain that exists; use `domains update --mx-host`.\n\n--bounce and --dkim pick the domain's SENDING MODES (both default to `default`). --bounce sender keeps the envelope sender as submitted, so bounces go to your own systems and the domain's SPF record must include the account's SPF include (`accounts spf-include set`). --dkim key:<id> signs with one of the account's own keys (`accounts dkim-keys`), --dkim set:<id> with the platform key under one of its selector sets (`accounts selector-sets`). Anything but default needs the account's sending modes, which an operator opens. A re-run never changes the modes of a domain that exists, and says so; use `domains update`.\n\nSystem keys must choose ownership explicitly: --account <id> for a tenant domain, or --platform for a platform domain owned by no account (operator-only; invisible to every tenant). Account keys need neither: they always own what they create.",
           "flags": [
             {
               "name": "alias-of",
@@ -2594,9 +2594,19 @@
               "usage": "make this domain an alias of another"
             },
             {
+              "name": "bounce",
+              "type": "string",
+              "usage": "the return path, where the domain's bounces go: default (envelope sender rewritten to oe-bounce.<domain>, bounces come back here) or sender (envelope sender kept as submitted, bounces go to your own systems; needs sending modes and the account's SPF include). A re-run never changes it on a domain that exists"
+            },
+            {
               "name": "dav",
               "type": "bool",
               "usage": "CalDAV/CardDAV autodiscovery: adds the _caldavs._tcp/_carddavs._tcp SRV + TXT records to the checklist"
+            },
+            {
+              "name": "dkim",
+              "type": "string",
+              "usage": "which key signs the domain's mail: default (the platform key under oe1/oe2), key:<id> (one of the account's own DKIM keys, see accounts dkim-keys) or set:<id> (the platform key under one of the account's selector sets, see accounts selector-sets). A re-run never changes it on a domain that exists"
             },
             {
               "name": "dmarc",
@@ -2670,7 +2680,7 @@
           "path": "openemail domains dmarc",
           "usage": "openemail domains dmarc <domain> [flags]",
           "short": "DMARC readiness for a domain: can it move to p=quarantine or p=reject?",
-          "long": "Summarize the DMARC aggregate (RUA) reports other receivers sent about this domain: authentication totals, a conservative enforcement-readiness verdict with the blockers behind it, and the busiest sending sources.\n\nReadiness is deliberately pessimistic — a false \"ready\" costs real mail — so thin data, a short observed window, or any material volume of unattributable failure all block. Sources are classified using this platform's own DKIM selectors, so mail OpenEmail relayed is recognized as yours.\n\nThis reads ingested reports; it does not check the domain's _dmarc DNS record.",
+          "long": "Summarize the DMARC aggregate (RUA) reports other receivers sent about this domain: authentication totals, a conservative enforcement-readiness verdict with the blockers behind it, and the busiest sending sources.\n\nReadiness is deliberately pessimistic (a false \"ready\" costs real mail), so thin data, a short observed window, or any material volume of unattributable failure all block. Sources are classified using this platform's own DKIM selectors, so mail OpenEmail relayed is recognized as yours. A domain that signs with an account key or under a selector set (`domains update --dkim`) signs under other selectors, so its relayed mail is classed as a third party here.\n\nThis reads ingested reports; it does not check the domain's _dmarc DNS record.",
           "flags": [
             {
               "name": "range",
@@ -2729,7 +2739,7 @@
           "path": "openemail domains dns",
           "usage": "openemail domains dns <domain> [flags]",
           "short": "Show the DNS records a domain needs and whether each is live",
-          "long": "Show the DNS records this domain needs (MX for receiving; the oe-bounce CNAME and both DKIM CNAMEs for sending; a recommended DMARC; and the JMAP/DAV SRV records where enabled) and whether each resolves.\n\nThe \"spf\" kind is that oe-bounce CNAME, not a TXT record at your apex: outbound mail carries a return path inside the subdomain, so SPF is evaluated — and aligned — there.\n\nLiveness is a resolver view, so it can lag your DNS provider by a few minutes. A verdict is cached briefly; --force re-queries now. When DNS cannot be queried at all the records are still listed with liveness shown as \"?\" — unknown, not missing.\n\nThis command only reports. To activate sending, publish the records and re-run `openemail domains create <domain>`.",
+          "long": "Show the DNS records this domain needs (MX for receiving; the bounce and DKIM records for sending; a recommended DMARC; and the JMAP/DAV SRV records where enabled) and whether each resolves.\n\nThe sending records follow the domain's sending modes. With --bounce default the \"spf\" kind is the oe-bounce CNAME, not a TXT record at your apex: outbound mail carries a return path inside the subdomain, so SPF is evaluated, and aligned, there. With --bounce sender it IS your apex SPF TXT: add the include to the SPF record you already publish rather than publishing a second one. DKIM is two CNAMEs to oe1 and oe2 by default, one TXT for an account key (publish it whole and unquoted), or two alias CNAMEs for a selector set, each of whose chains must reach the platform name shown under the table. A record's purpose is printed there whenever it carries such instructions.\n\nLiveness is a resolver view, so it can lag your DNS provider by a few minutes. A verdict is cached briefly; --force re-queries now. When DNS cannot be queried at all the records are still listed with liveness shown as \"?\": unknown, not missing.\n\nThis command only reports. To activate sending, publish the records and re-run `openemail domains create <domain>`.",
           "flags": [
             {
               "name": "force",
@@ -2890,12 +2900,17 @@
           "path": "openemail domains update",
           "usage": "openemail domains update <domain> [flags]",
           "short": "Update a domain",
-          "long": "Update a domain's own settings. Sending is earned from DNS (re-run `domains create`), and holding or stopping it is an operator action: openemail admin hold domain <domain> --pause|--stop, openemail admin verify-sending <domain>.\n\n--mx-host points the DNS checklist's MX record at a vanity MX hostname that ANOTHER domain of this account claims (its mx hostname); --clear-mx-host goes back to OpenEmail's MX host. A domain that claims an mx hostname of its own cannot also name one: release its own first (`domains hostnames delete <domain> mx`). Neither flag combines with --alias-of: make the domain an alias and set its MX host in two updates.",
+          "long": "Update a domain's own settings. Sending is earned from DNS (re-run `domains create`), and holding or stopping it is an operator action: openemail admin hold domain <domain> --pause|--stop, openemail admin verify-sending <domain>.\n\n--mx-host points the DNS checklist's MX record at a vanity MX hostname that ANOTHER domain of this account claims (its mx hostname); --clear-mx-host goes back to OpenEmail's MX host. A domain that claims an mx hostname of its own cannot also name one: release its own first (`domains hostnames delete <domain> mx`). Neither flag combines with --alias-of: make the domain an alias and set its MX host in two updates.\n\n--bounce and --dkim change the domain's SENDING MODES. Moving to anything but default needs the account's sending modes (and, for --bounce sender, its SPF include); moving back to default never does. On a domain that already sends, the new mode's records are checked live first, and core refuses (409 sending_records_not_live) until they are published: publish them and run the same update again. Neither flag combines with --alias-of either.",
           "flags": [
             {
               "name": "alias-of",
               "type": "string",
               "usage": "make this domain an alias of another"
+            },
+            {
+              "name": "bounce",
+              "type": "string",
+              "usage": "the return path, where the domain's bounces go: default (envelope sender rewritten to oe-bounce.<domain>, bounces come back here) or sender (envelope sender kept as submitted, bounces go to your own systems; needs sending modes and the account's SPF include)"
             },
             {
               "name": "clear-alias",
@@ -2911,6 +2926,11 @@
               "name": "dav",
               "type": "bool",
               "usage": "set CalDAV/CardDAV autodiscovery (adds the _caldavs._tcp/_carddavs._tcp SRV + TXT records)"
+            },
+            {
+              "name": "dkim",
+              "type": "string",
+              "usage": "which key signs the domain's mail: default (the platform key under oe1/oe2), key:<id> (one of the account's own DKIM keys, see accounts dkim-keys) or set:<id> (the platform key under one of the account's selector sets, see accounts selector-sets)"
             },
             {
               "name": "dmarc",

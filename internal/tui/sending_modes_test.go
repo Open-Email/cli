@@ -33,3 +33,31 @@ func TestAccountDetailShowsSendingModes(t *testing.T) {
 		t.Errorf("spf include unset = %q; want none", v)
 	}
 }
+
+// The domain detail names both sending modes beside the MX host: where its
+// bounces go and which key signs it, with the key or set id.
+func TestDomainDetailShowsSendingModes(t *testing.T) {
+	find := func(d coreapi.Domain, key string) string {
+		for _, line := range domainsDesc().detail(d) {
+			if line.k == key {
+				return line.v
+			}
+		}
+		return "(absent)"
+	}
+	d := coreapi.Domain{Domain: "customer.test", Bounce: "sender",
+		DKIM: &coreapi.DomainDkimMode{SelectorSet: "01JSET0000000000000000000A"}}
+	if v := find(d, "bounce"); v != "sender" {
+		t.Errorf("bounce = %q; want sender", v)
+	}
+	if v := find(d, "dkim"); v != "set:01JSET0000000000000000000A" {
+		t.Errorf("dkim = %q; want set:<id>", v)
+	}
+	old := coreapi.Domain{Domain: "customer.test"}
+	if v := find(old, "bounce"); v != "not reported" {
+		t.Errorf("bounce for an older core = %q", v)
+	}
+	if v := find(old, "dkim"); v != "not reported" {
+		t.Errorf("dkim for an older core = %q", v)
+	}
+}

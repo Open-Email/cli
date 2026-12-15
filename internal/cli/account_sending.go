@@ -292,6 +292,7 @@ func newDkimKeyImportCmd(a *app) *cobra.Command {
 			a.out.Emit(k, func(w io.Writer) {
 				a.out.Successf("Imported DKIM key %s (selector %s, %d bits)", k.ID, sanitizeCell(k.Selector), k.Bits)
 				printAccountDkimKey(w, a.out, k)
+				a.out.Msgf("  sign a domain with it: openemail domains update <domain> --dkim key:%s", k.ID)
 			})
 			return nil
 		},
@@ -487,6 +488,7 @@ func newSelectorSetCreateCmd(a *app) *cobra.Command {
 			a.out.Emit(s, func(w io.Writer) {
 				a.out.Successf("Created selector set %s", s.ID)
 				printSelectorSet(w, a.out, s)
+				a.out.Msgf("  sign a domain under it: openemail domains update <domain> --dkim set:%s", s.ID)
 			})
 			return nil
 		},

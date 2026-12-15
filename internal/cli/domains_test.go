@@ -146,7 +146,7 @@ func TestDomainWritesUseOnlyFieldsTheStrictBodyAccepts(t *testing.T) {
 	// --receive-only is passed as an explicit FALSE: `boolPtrIfChanged` emits the
 	// key on any change, so the wire shape is covered without asking for the one
 	// combination core refuses (send-only AND receive-only together).
-	cmd.SetArgs([]string{"acme.dev", "--send-only", "--receive-only=false", "--send-verified", "--fbl", "--dmarc", "--jmap", "--dav", "--itip", "--subaddressing=false", "--alias-of", "old.dev", "--mx-host", "mx.provider.dev", "--platform"})
+	cmd.SetArgs([]string{"acme.dev", "--send-only", "--receive-only=false", "--send-verified", "--fbl", "--dmarc", "--jmap", "--dav", "--itip", "--subaddressing=false", "--alias-of", "old.dev", "--mx-host", "mx.provider.dev", "--bounce", "default", "--dkim", "default", "--platform"})
 	cmd.SilenceUsage, cmd.SilenceErrors = true, true
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("create: %v", err)
@@ -165,9 +165,13 @@ func TestDomainWritesUseOnlyFieldsTheStrictBodyAccepts(t *testing.T) {
 	// mxHost cannot ride an alias SET (core's alias_mx_host_exclusive, which
 	// the CLI refuses first), so its two spellings are walked beside the
 	// alias CLEAR instead.
+	// The sending modes (core#1068) cannot ride an alias SET either
+	// (alias_sending_modes_exclusive), so they are walked the same way.
 	for _, args := range [][]string{
 		{"acme.dev", "--clear-alias", "--mx-host", "mx.provider.dev"},
 		{"acme.dev", "--clear-mx-host"},
+		{"acme.dev", "--clear-alias", "--bounce", "sender", "--dkim", "key:01JKEY0000000000000000000A"},
+		{"acme.dev", "--dkim", "set:01JSET0000000000000000000A"},
 	} {
 		srv, rec = fakeDomainCore(t)
 		cmd = newDomainUpdateCmd(domainTestApp(srv.URL))

@@ -79,6 +79,10 @@ func domainsDesc() resourceDesc {
 				// Another domain's vanity mx hostname, named as this domain's
 				// MX guidance (core#1068).
 				{k: "mx host", v: strOr(d.MxHost, "—")},
+				// The sending modes (core#1068): where its bounces go and
+				// which key signs it.
+				{k: "bounce", v: bounceOr(d.Bounce)},
+				{k: "dkim", v: dkimModeOr(d.DKIM)},
 				{k: "fbl", v: yn(d.FBL)},
 				{k: "dmarc ingestion", v: yn(d.DMARC)},
 				{k: "account", v: strOr(d.AccountID, "platform (no account)")},
@@ -1126,4 +1130,20 @@ func sendingModesOr(v *bool) string {
 		return "not reported"
 	}
 	return yn(*v)
+}
+
+// bounceOr and dkimModeOr read a domain's sending modes; empty is a core
+// that predates them.
+func bounceOr(v string) string {
+	if v == "" {
+		return "not reported"
+	}
+	return v
+}
+
+func dkimModeOr(m *coreapi.DomainDkimMode) string {
+	if m == nil {
+		return "not reported"
+	}
+	return m.String()
 }

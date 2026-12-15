@@ -49,8 +49,9 @@ type Domain struct {
 	// never activated. Also not an enforcement state, and mutually exclusive
 	// with SendOnly (400 send_receive_exclusive).
 	ReceiveOnly bool `json:"receiveOnly"`
-	// SendVerified is the EARNED half of sendability: true once the bounce CNAME
-	// and both DKIM CNAMEs were proven live by `POST /domains`. false means
+	// SendVerified is the EARNED half of sendability: true once the bounce and
+	// DKIM records of the domain's sending modes (by default the oe-bounce
+	// CNAME and both DKIM CNAMEs) were proven live by `POST /domains`. false means
 	// "publish DNS", never "stopped". Only a system key may assert or revoke it.
 	SendVerified bool `json:"sendVerified"`
 	// SendHold is this domain's OWN operator enforcement: nil = none,
@@ -263,8 +264,14 @@ type DomainCreateInput struct {
 	// domain naming this hostname proves control instead, and a re-POST that
 	// omits it proves with the one the domain stores. A re-POST of a domain
 	// that exists never changes the stored value; UpdateDomain does.
-	MxHost    *string `json:"mxHost,omitempty"`
-	AccountID *string `json:"accountId,omitempty"`
+	MxHost *string `json:"mxHost,omitempty"`
+	// Bounce and DKIM are the domain's sending modes (see Domain.Bounce and
+	// Domain.DKIM); empty and nil omit them, so core applies "default". Judged
+	// on a re-POST too, but a re-POST of a domain that exists never stores
+	// them; UpdateDomain does.
+	Bounce    string          `json:"bounce,omitempty"`
+	DKIM      *DomainDkimMode `json:"dkim,omitempty"`
+	AccountID *string         `json:"accountId,omitempty"`
 	// Platform marks a platform-owned domain (no tenant): marshals as an
 	// explicit `"accountId": null`, which core's system-caller contract
 	// requires — an omitted accountId answers 400 account_required so an
