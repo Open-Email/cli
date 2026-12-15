@@ -309,3 +309,25 @@ func TestKeyAndSetCreatesNameTheDomainFlag(t *testing.T) {
 		t.Errorf("create must name --dkim set:<id>:\n%s%s", out.String(), errb.String())
 	}
 }
+
+// Completion stays static (no network): the gate's two values, and file
+// completion kept on --private-key-file by registering nothing there.
+func TestSendingModeCompletion(t *testing.T) {
+	a := domainTestApp("http://127.0.0.1:0")
+	update := newAccountUpdateCmd(a)
+	fn, ok := update.GetFlagCompletionFunc("sending-modes")
+	if !ok {
+		t.Fatal("--sending-modes has no completion")
+	}
+	if got, _ := fn(update, nil, ""); strings.Join(got, ",") != "true,false" {
+		t.Errorf("--sending-modes completes %v", got)
+	}
+	for _, c := range newAccountDkimKeysCmd(a).Commands() {
+		if c.Name() != "import" {
+			continue
+		}
+		if _, ok := c.GetFlagCompletionFunc("private-key-file"); ok {
+			t.Error("--private-key-file must keep the shell's file completion")
+		}
+	}
+}
