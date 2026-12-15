@@ -97,8 +97,8 @@ type Domain struct {
 	// guidance only: mail reaching the platform MX is delivered whatever it
 	// says, and a send-only domain is offered no MX at all. Owner-writable
 	// (PATCH; a re-POST of an existing domain never changes it). It is also the
-	// second way to prove control at create: every MX of the domain naming it
-	// stands in for the ownership TXT.
+	// second way to prove control at create: an MX record of the domain naming
+	// it stands in for the ownership TXT (one is enough, beside other hosts).
 	MxHost *string `json:"mxHost"`
 	// Bounce is where the domain's bounces go (core#1068 sending modes):
 	// "default" rewrites the envelope sender to `oe-bounce.<domain>`, so
@@ -260,7 +260,7 @@ type DomainCreateInput struct {
 	// MxHost names another domain's vanity `mx` hostname as this domain's MX
 	// guidance (see Domain.MxHost); nil omits it. Judged before ownership, so
 	// a name the account cannot use is 400 mx_host_unavailable whatever the
-	// DNS says. When the ownership TXT is not live, every MX record of the
+	// DNS says. When the ownership TXT is not live, an MX record of the
 	// domain naming this hostname proves control instead, and a re-POST that
 	// omits it proves with the one the domain stores. A re-POST of a domain
 	// that exists never changes the stored value; UpdateDomain does.

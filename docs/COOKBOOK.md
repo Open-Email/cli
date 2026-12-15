@@ -150,11 +150,12 @@ openemail domains dns customer.com
   The MX row counts it as live only once that claim is verified; until then
   only OpenEmail's MX host does, and the note under the table of
   `domains dns` says so.
-- The MX proof needs every MX record of the domain to name the hostname, with
-  no other host beside it (OpenEmail's included) and no CNAME at the name. The
-  claiming domain must have proven its own control: its claim is verified, or
-  that domain was not itself created through an MX proof. Otherwise the refusal
-  is the usual one, with the TXT record to publish.
+- The MX proof needs one MX record of the domain to name the hostname. Other
+  hosts beside it (a backup MX of the customer's own, or OpenEmail's) change
+  nothing, but a null MX or a CNAME at the name fails it. The claiming domain
+  must have proven its own control: its claim is verified, or that domain was
+  not itself created through an MX or DKIM proof. Otherwise the refusal is the
+  usual one, with the TXT record to publish.
 - Re-running `domains create customer.com` without `--mx-host` proves with the
   hostname the domain stores. No re-run changes it: one that passes `--mx-host`
   has that hostname checked and used for the proof, but not stored.
@@ -228,6 +229,15 @@ openemail accounts sending-health "$ACC"
   within five hops counted from the customer's alias, so keep the provider's
   half to four. `domains dns` names the platform name each alias must reach
   and, when the check fails, the chain it found.
+- The same CNAME proves control at `domains create`, so a customer domain
+  whose aliases already point into the set needs no `_openemail` TXT record.
+  One alias is enough, and only its first hop is read: it must be a CNAME at
+  the alias name itself (not one a DNAME above it makes) to the same alias
+  under the set's target. A CNAME straight to OpenEmail's `oe1`/`oe2` name
+  proves nothing. The target must have proven its own control by its TXT
+  record (or have been created by an operator), and the domain must not be the
+  target itself. A re-run without `--dkim` proves with the set the domain
+  stores.
 - `--dkim key:<id>`: each domain publishes the key's TXT record at
   `s2026._domainkey.customer.com`, printed by `dkim-keys import` and
   `dkim-keys get`. It is one TXT record: a value over 255 characters goes in

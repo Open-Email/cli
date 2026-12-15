@@ -159,8 +159,8 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 			"`domains hostnames set <that-domain> mx <hostname>`), so one MX name serves many domains. The DNS " +
 			"checklist then asks for an MX record pointing at it, with OpenEmail's MX host still accepted, and counts " +
 			"it live once that claim is verified. Delivery follows the domain's receiving settings. With --send-only, " +
-			"the checklist has no MX record. Existing DNS can prove control without a TXT record when every MX record names " +
-			"the hostname and the claiming domain is eligible to lend proof. A re-run without --mx-host proves with the hostname the domain stores. " +
+			"the checklist has no MX record. Existing DNS can prove control without a TXT record when an MX record names " +
+			"the hostname (another host beside it changes nothing) and the claiming domain is eligible to lend proof. A re-run without --mx-host proves with the hostname the domain stores. " +
 			"A re-run never changes it on a domain that exists; use `domains update --mx-host`.\n\n" +
 			"--bounce and --dkim pick the domain's SENDING MODES (both default to `default`). --bounce sender keeps " +
 			"the envelope sender as submitted, so bounces go to your own systems and the domain's SPF record must " +
@@ -168,6 +168,9 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 			"account's own keys (`accounts dkim-keys`), --dkim set:<id> with the platform key under one of its selector " +
 			"sets (`accounts selector-sets`). Anything but default needs the account's sending modes, which an operator " +
 			"opens. A re-run never changes the modes of a domain that exists, and says so; use `domains update`.\n\n" +
+			"With --dkim set:<id>, one of the set's aliases already published at the domain as a CNAME to the same " +
+			"alias under the set's target also proves control without a TXT record, while that target was proven by " +
+			"its own TXT record (or created by an operator). A re-run without --dkim proves with the set the domain stores.\n\n" +
 			"System keys must choose ownership explicitly: --account <id> for a tenant domain, or " +
 			"--platform for a platform domain owned by no account (operator-only; invisible to every tenant). " +
 			"Account keys need neither: they always own what they create.",
@@ -246,13 +249,25 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 						fmt.Fprintln(w)
 						printDNSRecords(w, a.out, []coreapi.DNSRecordCheck{{DNSRecord: rec}}, false)
 						// Core's record stays the TXT whichever route failed, so the
-						// MX route is the CLI's to name, and only for a hostname the
-						// user typed: a re-run without the flag proves with the stored
-						// one, which this side does not know.
+						// MX and DKIM routes are the CLI's to name, and only for a
+						// hostname or selector set the user typed: a re-run without
+						// the flag proves with the stored one, which this side does
+						// not know. One MX record, or one alias, is enough.
+						set := ""
+						if dkimMode != nil {
+							set = dkimMode.SelectorSet
+						}
 						if in.MxHost != nil {
 							fmt.Fprintln(w)
-							fmt.Fprintf(w, "You can also prove control through existing DNS when every MX record of %s already names %s.\n", args[0], *in.MxHost)
-							fmt.Fprintln(w, a.out.Dim("That proves control while "+*in.MxHost+" is claimed by another domain of this account whose own control is proven (its claim verified, or that domain not itself created through an MX proof)."))
+							fmt.Fprintf(w, "You can also prove control through existing DNS when an MX record of %s already names %s.\n", args[0], *in.MxHost)
+							fmt.Fprintln(w, a.out.Dim("That proves control while "+*in.MxHost+" is claimed by another domain of this account whose own control is proven (its claim verified, or that domain not itself created through an MX or DKIM proof)."))
+						}
+						if set != "" {
+							fmt.Fprintln(w)
+							fmt.Fprintf(w, "You can also prove control through existing DNS when one of selector set %s's aliases is published at %s as a CNAME to the same alias under the set's target.\n", set, args[0])
+							fmt.Fprintln(w, a.out.Dim("That proves control while the set's target is a domain of this account proven by its own TXT record (or created by an operator), and "+args[0]+" is not the target itself. A CNAME straight to OpenEmail's oe1 or oe2 name proves nothing."))
+						}
+						if in.MxHost != nil || set != "" {
 							fmt.Fprintln(w, "Keep the current mail routing in place until the domain and its recipients are ready to receive here.")
 						}
 					})
@@ -282,7 +297,7 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 	cmd.Flags().BoolVar(&itip, "itip", true, "inbound iTIP auto-apply (on by default): file arriving invitations into the recipient's calendar and let CalDAV clients such as Apple Calendar invite through the server; --itip=false leaves arriving invitations as ordinary mail")
 	cmd.Flags().BoolVar(&subaddressing, "subaddressing", true, "plus-addressing (on by default): mail to alice+anything@ reaches alice@, and alice+*@ is a permitted sender family; --subaddressing=false makes + an ordinary character on this domain")
 	cmd.Flags().StringVar(&aliasOf, "alias-of", "", "make this domain an alias of another")
-	cmd.Flags().StringVar(&mxHost, "mx-host", "", "vanity MX hostname another domain of this account claims (its mx hostname): the DNS checklist asks for an MX record pointing at it, and existing MX records that all name it can prove control without a TXT record. On a re-run for a domain that exists it is still checked and used to prove control, but never stored; change it with domains update --mx-host")
+	cmd.Flags().StringVar(&mxHost, "mx-host", "", "vanity MX hostname another domain of this account claims (its mx hostname): the DNS checklist asks for an MX record pointing at it, and an existing MX record naming it can prove control without a TXT record. On a re-run for a domain that exists it is still checked and used to prove control, but never stored; change it with domains update --mx-host")
 	cmd.Flags().StringVar(&bounce, "bounce", "", bounceFlagUsage+". A re-run never changes it on a domain that exists")
 	cmd.Flags().StringVar(&dkim, "dkim", "", dkimFlagUsage+". A re-run never changes it on a domain that exists")
 	registerDomainModeCompletion(cmd)
