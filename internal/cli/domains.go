@@ -482,6 +482,18 @@ func newDomainUpdateCmd(a *app) *cobra.Command {
 			}
 			d, err := client.UpdateDomain(cmd.Context(), args[0], patch)
 			if err != nil {
+				// A domain that already sends has a new mode's records checked
+				// live first; core refuses with them as found. Render them as
+				// the DNS table they are, not as Detail()'s map dump.
+				if recs, ok := coreapi.SendingRecordsNotLive(err); ok {
+					a.out.Emit(map[string]any{"error": "sending_records_not_live", "records": recs}, func(w io.Writer) {
+						a.out.Warnf("the new mode's records for %s are not live yet; nothing was changed.", args[0])
+						fmt.Fprintln(w, "Publish these, then run the same update again:")
+						fmt.Fprintln(w)
+						printDNSRecords(w, a.out, recs, true)
+					})
+					return errSilent
+				}
 				return err
 			}
 			a.out.Emit(d, func(w io.Writer) {

@@ -296,8 +296,10 @@ func errorHint(ae *coreapi.APIError, mailboxBearer bool) string {
 		// Sending is earned from DNS, not set. Point at the loop that grants it.
 		// "bounce record", not "SPF record": the spf KIND is the oe-bounce
 		// CNAME now, and naming SPF here sends people hunting for an apex TXT
-		// that is not in their instructions.
-		return "sending is activated by DNS, not by a flag: publish the bounce record and both DKIM records (openemail domains dns <domain>), then re-run openemail domains create <domain>"
+		// that is not in their instructions. Which records those are follows
+		// the domain's sending modes (core#1068), so the hint names the list
+		// rather than counting CNAMEs.
+		return "sending is activated by DNS, not by a flag: publish the bounce and DKIM records its sending modes ask for (openemail domains dns <domain>), then re-run openemail domains create <domain>"
 	case "domain_claimed_elsewhere":
 		// The caller proved control, so core told them the truth rather than
 		// hiding behind the anti-enumeration 409. There is no self-service move.
@@ -335,13 +337,18 @@ func errorHint(ae *coreapi.APIError, mailboxBearer bool) string {
 	case "ephemeral_requires_account":
 		return "an ephemeral mailbox must belong to an account — with a system key, pass --account <id> when creating it"
 	case "account_credentials_required":
-		// The code names the credential the surface wants, and two callers get
-		// it. A mailbox app password does on the account-only writes inside its
+		// The code names the credential the surface wants, and THREE callers
+		// get it. A mailbox app password does on the account-only writes inside its
 		// own mailbox's surface: outbound address lists (core#533), a login
 		// password. Core's message already says which; the remedy is a
 		// different key, held by whoever runs the account.
 		if mailboxBearer {
 			return "a mailbox app password cannot make this change — it needs an account key; ask the account's administrator, or sign in with one (openemail login)"
+		}
+		// A domain-restricted key asking a domain for a sending mode
+		// (core#1068): it may name the defaults only.
+		if strings.HasPrefix(apiPath(ae.Path), "/domains") {
+			return "this key is restricted to specific domains, and such a key may ask only for the default sending modes (--bounce default, --dkim default): use an unrestricted account key for --bounce sender, --dkim key: or --dkim set:"
 		}
 		// A domain-restricted key on an account-tier surface. Most directory
 		// commands work with one, which is exactly why the few that do not read
@@ -444,12 +451,98 @@ func errorHint(ae *coreapi.APIError, mailboxBearer bool) string {
 			}
 		}
 		return "this mailbox has reached the maximum number of pickup sources"
+	// core#1068 sending modes.
+	case "sending_modes_disabled":
+		return "this account's sending modes are not open: an operator opens them (openemail accounts update <accountId> --sending-modes true, with a system key); the default modes need nothing"
+	case "sending_modes_in_use":
+		return "domains of this account still use a sending mode: move each back first (openemail domains update <domain> --bounce default --dkim default); openemail domains list shows BOUNCE and DKIM"
+	case "invalid_hostname":
+		if strings.HasSuffix(apiPath(ae.Path), "/spf-include") {
+			return "the SPF include must be a hostname such as spf.provider.example: at least two labels of letters, digits, hyphens and underscores, with no port, path or @"
+		}
+	case "spf_include_in_use":
+		return "domains of this account are in bounce mode sender and name the include it holds: move them to --bounce default first (openemail domains update <domain> --bounce default), or keep the value they name"
+	case "spf_include_required":
+		return "bounce mode sender needs the account's SPF include: set it first (openemail accounts spf-include set <hostname>)"
+	case "dkim_selector_reserved":
+		return "oe1 and oe2 are the platform's own selectors: choose a selector of your own"
+	case "invalid_dkim_key":
+		return dkimKeyReasonHint(ae.Extra["reason"])
+	case "dkim_key_limit_reached":
+		return fmt.Sprintf("the account holds the most DKIM keys it may (%s): delete one no domain names (openemail accounts dkim-keys delete <dkimKeyId>)", limitWords(ae.Extra["limit"]))
+	case "dkim_not_configured":
+		return "this deployment cannot store DKIM keys (its key-encryption key is not set): nothing was stored; an operator must configure it"
+	case "dkim_key_in_use":
+		return "domains still sign with this key: move them off first (openemail domains update <domain> --dkim default), then wait ten minutes before deleting it"
+	case "selector_set_limit_reached":
+		return fmt.Sprintf("the account holds the most selector sets it may (%s): delete one no domain names (openemail accounts selector-sets delete <selectorSetId>)", limitWords(ae.Extra["limit"]))
+	case "selector_set_in_use":
+		return "domains still sign under this set: move them off first (openemail domains update <domain> --dkim default), then wait ten minutes before deleting it"
+	case "dkim_key_unavailable":
+		return "the account holds no DKIM key with that id: check it with openemail accounts dkim-keys list"
+	case "selector_set_unavailable":
+		return "the account holds no selector set with that id: check it with openemail accounts selector-sets list"
+	case "alias_sending_modes_exclusive":
+		return "a domain cannot be made an alias and given sending modes in one change: run the two as separate domains update commands"
+	case "sending_records_not_live":
+		d := domainInPath(ae.Path, "<domain>")
+		return fmt.Sprintf("publish the new mode's records first (openemail domains dns %s), then run the same update again", d)
+	case "domain_transition_in_progress":
+		return "the domain or its account changed while this ran, so nothing was written: run it again"
+	case "credential_rights":
+		// The CLI cannot mint a delegate, so whoever holds this key got it
+		// elsewhere; the remedy is a key minted without rights.
+		return "this key was minted with rights, and this needs a key minted without rights: create one with openemail keys create (using an unrestricted account key or a system key)"
+	case "rate_limited":
+		// The sending-mode routes spend the account's DNS check budget; other
+		// routes answer this code for limits of their own.
+		p := apiPath(ae.Path)
+		if strings.HasSuffix(p, "/sending-health") || strings.HasPrefix(p, "/domains/") {
+			return "the account's DNS check budget is spent for now: try again in about a minute"
+		}
 	case "source_is_self":
 		return "cannot fetch from this mailbox itself — pickup is for consolidating mail from other mailboxes or external providers"
 	case "duplicate_source":
 		return "a pickup source for this server and username already exists on this mailbox"
 	}
 	return ""
+}
+
+// apiPath is a request path relative to /api/v1, whichever way it was kept.
+func apiPath(path string) string {
+	return "/" + strings.Trim(strings.TrimPrefix(path, "/api/v1"), "/")
+}
+
+// limitWords reads a cap core sent as a number.
+func limitWords(v any) string {
+	if f, ok := v.(float64); ok && f > 0 {
+		return fmt.Sprintf("%d", int(f))
+	}
+	return "its cap"
+}
+
+// dkimKeyReasonHint turns invalid_dkim_key's reason into what to do about
+// the file. Core's words, shortened; none repeats any part of the key.
+func dkimKeyReasonHint(reason any) string {
+	switch reason {
+	case "not_pem":
+		return "the file must hold exactly one PEM block, the private key's own"
+	case "not_private_key":
+		return "the PEM holds a public key, a certificate or a certificate request: pass the private key"
+	case "encrypted":
+		return "the key is passphrase-protected: decrypt it first, for example openssl pkey -in key.pem -out plain.pem"
+	case "not_rsa":
+		return "only RSA keys are taken (not EC, Ed25519 or DSA)"
+	case "key_size":
+		return "the key must have 1024 to 4096 bits"
+	case "malformed_key":
+		return "the key structure inside the PEM is broken: export the key again"
+	case "unsupported_key":
+		return "a plain RSA private key is needed (not RSASSA-PSS, OpenSSH, multi-prime, or parameters outside the signer's requirements)"
+	case "inconsistent_key":
+		return "the key's parts disagree, or a public key it carries is another key's: export the key again"
+	}
+	return "the key is not an unencrypted RSA private key of 1024 to 4096 bits in one PEM block"
 }
 
 // domainInPath returns the domain a /domains/<domain>/... request named, or

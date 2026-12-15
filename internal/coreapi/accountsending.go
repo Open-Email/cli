@@ -2,6 +2,7 @@ package coreapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 )
 
@@ -249,4 +250,21 @@ func (c *Client) DeleteAccountSelectorSet(ctx context.Context, accountID, setID 
 	return c.doJSON(ctx, request{
 		method: http.MethodDelete, path: accountSub(accountID, "selector-sets/"+escapeSegment(setID)),
 	}, nil)
+}
+
+// SendingRecordsNotLive returns the records from a PATCH /domains 409
+// sending_records_not_live: the changed modes' records with what the live
+// check found. Nothing was written; the caller publishes them and retries.
+func SendingRecordsNotLive(err error) ([]DNSRecordCheck, bool) {
+	ae, ok := asAPIError(err)
+	if !ok || ae.Code != "sending_records_not_live" {
+		return nil, false
+	}
+	var body struct {
+		Records []DNSRecordCheck `json:"records"`
+	}
+	if json.Unmarshal(ae.Body, &body) != nil || len(body.Records) == 0 {
+		return nil, false
+	}
+	return body.Records, true
 }

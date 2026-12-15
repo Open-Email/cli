@@ -213,3 +213,23 @@ func TestSendingHealthKeepsAbsentVerdicts(t *testing.T) {
 		t.Errorf("alias ok/reaches absent must stay absent: %+v", a)
 	}
 }
+
+// PATCH /domains answers 409 sending_records_not_live with the changed
+// modes' records as the live check found them. The helper pulls them out the
+// way VerificationRecord pulls the ownership record, reaches and all.
+func TestSendingRecordsNotLiveCarriesTheRecords(t *testing.T) {
+	srv, _ := fakeSendingCore(t, 409, `{"error":"sending_records_not_live","records":[`+
+		`{"kind":"dkim","type":"CNAME","name":"gm0._domainkey.customer.test","value":"gm0._domainkey.provider.test",`+
+		`"reaches":"oe1.dkim.platform.test","purpose":"p","required":true,"ok":false,"found":["x.test"]}]}`)
+	_, err := testClient(t, srv.URL).UpdateDomain(context.Background(), "customer.test", map[string]any{"dkim": "default"})
+	recs, ok := SendingRecordsNotLive(err)
+	if !ok || len(recs) != 1 {
+		t.Fatalf("records = %v (ok %v) from %v", recs, ok, err)
+	}
+	if recs[0].Reaches != "oe1.dkim.platform.test" || recs[0].OK == nil || *recs[0].OK || recs[0].Found[0] != "x.test" {
+		t.Errorf("record decoded %+v", recs[0])
+	}
+	if _, ok := SendingRecordsNotLive(&APIError{Status: 409, Code: "domain_transition_in_progress"}); ok {
+		t.Error("another 409 read as sending_records_not_live")
+	}
+}
