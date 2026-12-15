@@ -345,10 +345,12 @@ func errorHint(ae *coreapi.APIError, mailboxBearer bool) string {
 		if mailboxBearer {
 			return "a mailbox app password cannot make this change — it needs an account key; ask the account's administrator, or sign in with one (openemail login)"
 		}
-		// A domain-restricted key asking a domain for a sending mode
-		// (core#1068): it may name the defaults only.
+		// A domain-restricted key on /domains: core answers it for a domain
+		// outside the key's scope, and for a sending mode other than the
+		// defaults (core#1068). The code does not say which, so the hint
+		// names both.
 		if strings.HasPrefix(apiPath(ae.Path), "/domains") {
-			return "this key is restricted to specific domains, and such a key may ask only for the default sending modes (--bounce default, --dkim default): use an unrestricted account key for --bounce sender, --dkim key: or --dkim set:"
+			return "this key is restricted to specific domains: it cannot add a domain outside its scope, and it may ask only for the default sending modes (--bounce default, --dkim default). Use an unrestricted account key for another domain, or for --bounce sender, --dkim key: or --dkim set:"
 		}
 		// A domain-restricted key on an account-tier surface. Most directory
 		// commands work with one, which is exactly why the few that do not read
@@ -488,6 +490,12 @@ func errorHint(ae *coreapi.APIError, mailboxBearer bool) string {
 		d := domainInPath(ae.Path, "<domain>")
 		return fmt.Sprintf("publish the new mode's records first (openemail domains dns %s), then run the same update again", d)
 	case "domain_transition_in_progress":
+		// On a create core may have written the domain before its first
+		// advance lost the race (core's own text says so): a re-run
+		// advances it either way.
+		if ae.Method == "POST" && apiPath(ae.Path) == "/domains" {
+			return "the domain or its account changed while this ran: the domain may already be created. Run the same create again, which advances it"
+		}
 		return "the domain or its account changed while this ran, so nothing was written: run it again"
 	case "credential_rights":
 		// The CLI cannot mint a delegate, so whoever holds this key got it

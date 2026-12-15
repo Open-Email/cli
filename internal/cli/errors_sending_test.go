@@ -62,6 +62,14 @@ func TestSendingModeErrorHints(t *testing.T) {
 		// only, which the account-wide hint does not say.
 		{&coreapi.APIError{Status: 403, Code: "account_credentials_required", Method: "PATCH", Path: "/domains/customer.test"},
 			[]string{"default", "unrestricted"}},
+		// The same code on a create also means the domain is outside the
+		// key's scope, with no mode asked for: the hint names both causes.
+		{&coreapi.APIError{Status: 403, Code: "account_credentials_required", Method: "POST", Path: "/domains"},
+			[]string{"outside", "scope", "default", "unrestricted"}},
+		// On a create core may have written the domain before the advance
+		// lost its race: a re-run advances it.
+		{&coreapi.APIError{Status: 409, Code: "domain_transition_in_progress", Method: "POST", Path: "/domains"},
+			[]string{"may already", "again"}},
 	} {
 		got := errorHint(tc.ae, false)
 		if got == "" {
@@ -76,6 +84,11 @@ func TestSendingModeErrorHints(t *testing.T) {
 		if strings.Contains(got, " we ") || strings.Contains(got, " our ") {
 			t.Errorf("%s hint %q speaks in the first person", tc.ae.Code, got)
 		}
+	}
+
+	// A create never claims nothing was written: it may have been.
+	if h := errorHint(&coreapi.APIError{Status: 409, Code: "domain_transition_in_progress", Method: "POST", Path: "/api/v1/domains"}, false); strings.Contains(h, "nothing was written") {
+		t.Errorf("a create's transition says nothing was written: %q", h)
 	}
 
 	// The same codes elsewhere keep their old reading.

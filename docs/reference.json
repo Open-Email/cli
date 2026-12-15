@@ -104,7 +104,7 @@
           "path": "openemail accounts dkim-keys",
           "usage": "openemail accounts dkim-keys",
           "short": "Import and manage the account's own DKIM signing keys",
-          "long": "The account's own DKIM keys, for domains that sign with the provider's key\nunder the provider's own selector (`domains update <domain> --dkim key:<id>`).\nEach such domain publishes the key's TXT record at\n`<selector>._domainkey.<domain>`. Not the platform key (`admin dkim`), and not\nAPI keys (`keys`). Importing and deleting need the account's sending modes\nopen and a key minted without rights. Keys are immutable and hold no private\nmaterial on the way out.",
+          "long": "The account's own DKIM keys, for domains that sign with the provider's key\nunder the provider's own selector (`domains update <domain> --dkim key:<id>`).\nEach such domain publishes the key's TXT record at\n`<selector>._domainkey.<domain>`. Not the platform key (`admin dkim`), and not\nAPI keys (`keys`). Importing needs the account's sending modes open.\nDeleting needs no open sending modes. Both need a key minted without rights.\nKeys are immutable and hold no private material on the way out.",
           "commands": [
             {
               "name": "delete",
@@ -241,7 +241,7 @@
           "path": "openemail accounts selector-sets",
           "usage": "openemail accounts selector-sets",
           "short": "Make and manage the account's selector sets (a provider's own DKIM selector names)",
-          "long": "A selector set pairs the platform's two rotating DKIM selectors, oe1 and oe2,\nwith a provider's own names under one of its domains (the target). A customer\ndomain naming the set (`domains update <domain> --dkim set:<id>`) keeps a CNAME\nat each `<alias>._domainkey.<domain>` to `<alias>._domainkey.<target>`, and the\nprovider publishes once, at each name under the target, a CNAME to the paired\nplatform name. Mail is signed with the platform's key under the provider's\nnames. `accounts sending-health <accountId>` checks the provider's half.\nMaking and deleting need the account's sending modes open and a key minted\nwithout rights. Sets are immutable: to change one, make a new set, move the\ndomains, delete the old.",
+          "long": "A selector set pairs the platform's two rotating DKIM selectors, oe1 and oe2,\nwith a provider's own names under one of its domains (the target). A customer\ndomain naming the set (`domains update <domain> --dkim set:<id>`) keeps a CNAME\nat each `<alias>._domainkey.<domain>` to `<alias>._domainkey.<target>`, and the\nprovider publishes once, at each name under the target, a CNAME to the paired\nplatform name. Mail is signed with the platform's key under the provider's\nnames. `accounts sending-health <accountId>` checks the provider's half.\nMaking one needs the account's sending modes open. Deleting needs no open\nsending modes. Both need a key minted without rights. Sets are immutable: to\nchange one, make a new set, move the domains, delete the old.",
           "commands": [
             {
               "name": "create",

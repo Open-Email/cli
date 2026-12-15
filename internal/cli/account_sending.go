@@ -10,6 +10,7 @@ import (
 
 	"github.com/Open-Email/cli/internal/coreapi"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 // The account half of core#1068's sending modes, for a provider whose
@@ -206,9 +207,9 @@ func newAccountDkimKeysCmd(a *app) *cobra.Command {
 			"under the provider's own selector (`domains update <domain> --dkim key:<id>`).\n" +
 			"Each such domain publishes the key's TXT record at\n" +
 			"`<selector>._domainkey.<domain>`. Not the platform key (`admin dkim`), and not\n" +
-			"API keys (`keys`). Importing and deleting need the account's sending modes\n" +
-			"open and a key minted without rights. Keys are immutable and hold no private\n" +
-			"material on the way out.",
+			"API keys (`keys`). Importing needs the account's sending modes open.\n" +
+			"Deleting needs no open sending modes. Both need a key minted without rights.\n" +
+			"Keys are immutable and hold no private material on the way out.",
 	}
 	cmd.AddCommand(
 		newDkimKeyImportCmd(a),
@@ -217,6 +218,12 @@ func newAccountDkimKeysCmd(a *app) *cobra.Command {
 		newDkimKeyDeleteCmd(a),
 	)
 	return cmd
+}
+
+// fileIsTerminal says whether an opened --private-key-file is a terminal
+// (a path such as /dev/stdin, /dev/fd/0 or /dev/tty). A seam for tests.
+var fileIsTerminal = func(f *os.File) bool {
+	return term.IsTerminal(int(f.Fd()))
 }
 
 // readPrivateKeyFile reads the PEM to import from a file, or from a pipe with
@@ -240,6 +247,9 @@ func readPrivateKeyFile(path string) (string, error) {
 			return "", fmt.Errorf("read --private-key-file: %w", err)
 		}
 		defer f.Close()
+		if fileIsTerminal(f) {
+			return "", usageError(fmt.Errorf("refusing to read a private key from a terminal (%s): it would be echoed and kept in scrollback. Pass --private-key-file <path> of the key file, or pipe it to --private-key-file -", path))
+		}
 		r = f
 	}
 	b, err := io.ReadAll(io.LimitReader(r, maxDkimPrivateKey+1))
@@ -442,9 +452,9 @@ func newAccountSelectorSetsCmd(a *app) *cobra.Command {
 			"provider publishes once, at each name under the target, a CNAME to the paired\n" +
 			"platform name. Mail is signed with the platform's key under the provider's\n" +
 			"names. `accounts sending-health <accountId>` checks the provider's half.\n" +
-			"Making and deleting need the account's sending modes open and a key minted\n" +
-			"without rights. Sets are immutable: to change one, make a new set, move the\n" +
-			"domains, delete the old.",
+			"Making one needs the account's sending modes open. Deleting needs no open\n" +
+			"sending modes. Both need a key minted without rights. Sets are immutable: to\n" +
+			"change one, make a new set, move the domains, delete the old.",
 	}
 	cmd.AddCommand(
 		newSelectorSetCreateCmd(a),

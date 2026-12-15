@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/Open-Email/cli/internal/coreapi"
+
+	"github.com/spf13/cobra"
 )
 
 // The account half of core#1068's sending modes: the operator gate on
@@ -334,6 +336,14 @@ func TestDkimKeyImportRefusesBeforeAsking(t *testing.T) {
 		t.Errorf("the error carries key bytes: %v", err)
 	}
 
+	// A terminal named as a path (/dev/stdin, /dev/fd/0, /dev/tty): the
+	// same echo and scrollback as "-", so the same refusal.
+	origFile := fileIsTerminal
+	fileIsTerminal = func(*os.File) bool { return true }
+	err = runCmd(newAccountDkimKeysCmd(a), "import", "s2026", "--private-key-file", writeKeyFile(t, "-----BEGIN PRIVATE KEY-----\n"), "--account", sendAcc)
+	fileIsTerminal = origFile
+	wantUsageError(t, err, "terminal")
+
 	// An empty file.
 	empty := writeKeyFile(t, "")
 	wantUsageError(t, runCmd(newAccountDkimKeysCmd(a), "import", "s2026", "--private-key-file", empty, "--account", sendAcc), "empty")
@@ -544,6 +554,22 @@ func TestAccountSendingWritesUseOnlyFieldsTheStrictBodyAccepts(t *testing.T) {
 			if len(aliases) != 2 || aliases["oe1"] == nil || aliases["oe2"] == nil {
 				t.Errorf("aliases %v", aliases)
 			}
+		}
+	}
+}
+
+// Core gates only the creates: deleting a key or a set needs no open
+// sending modes (core's delete routes say so), so the help must not say it
+// does, or a closed gate reads as stranding them.
+func TestDkimKeysAndSetsHelpGateOnlyTheCreates(t *testing.T) {
+	a, _, _ := bufferedApp("http://127.0.0.1:1", false)
+	for _, cmd := range []*cobra.Command{newAccountDkimKeysCmd(a), newAccountSelectorSetsCmd(a)} {
+		long := strings.Join(strings.Fields(cmd.Long), " ")
+		if strings.Contains(strings.ToLower(long), "deleting need the account's sending modes") {
+			t.Errorf("%s help says deleting needs the gate: %q", cmd.Name(), long)
+		}
+		if !strings.Contains(long, "Deleting needs no open sending modes") {
+			t.Errorf("%s help does not say deleting needs no gate: %q", cmd.Name(), long)
 		}
 	}
 }
