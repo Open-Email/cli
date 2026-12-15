@@ -98,11 +98,24 @@ type Domain struct {
 	// (PATCH; a re-POST of an existing domain never changes it). It is also the
 	// second way to prove control at create: every MX of the domain naming it
 	// stands in for the ownership TXT.
-	MxHost       *string    `json:"mxHost"`
-	DNSStatus    *DNSStatus `json:"dnsStatus"`
-	DNSCheckedAt *int64     `json:"dnsCheckedAt"`
-	AccountID    *string    `json:"accountId"`
-	CreatedAt    int64      `json:"createdAt"`
+	MxHost *string `json:"mxHost"`
+	// Bounce is where the domain's bounces go (core#1068 sending modes):
+	// "default" rewrites the envelope sender to `oe-bounce.<domain>`, so
+	// bounces come back to the platform; "sender" keeps the envelope sender as
+	// submitted, so bounces go to the account's own systems and the domain's
+	// apex SPF must include the account's SPF include. Empty only from a core
+	// that predates the field, so --json does not invent a mode it never sent.
+	Bounce string `json:"bounce,omitempty"`
+	// DKIM is which key signs the domain's mail: the platform's ("default"),
+	// one of the account's own keys ({key}), or the platform's under one of
+	// the account's selector sets ({selectorSet}). Nil only from a core that
+	// predates the field. A re-POST of an existing domain never changes either
+	// mode; UpdateDomain does.
+	DKIM         *DomainDkimMode `json:"dkim,omitempty"`
+	DNSStatus    *DNSStatus      `json:"dnsStatus"`
+	DNSCheckedAt *int64          `json:"dnsCheckedAt"`
+	AccountID    *string         `json:"accountId"`
+	CreatedAt    int64           `json:"createdAt"`
 
 	// The derived answers, so a client rendering an onboarding checklist does
 	// not have to know which combination of the four fields means what. There
@@ -163,6 +176,13 @@ type DNSRecord struct {
 	// whose claim is still pending; Purpose says so), ONLY these values count
 	// as live until it is.
 	Accept []string `json:"accept,omitempty"`
+	// Reaches is set only on a selector-set alias record: the platform DKIM
+	// name (`oe1.` or `oe2.` under the deployment's DKIM root) the alias must
+	// reach through its CNAME chain. Value is the reseller's name the alias
+	// normally points at, so a client that prints Value alone hides the hop
+	// that decides the verdict. When the domain is the set's own target, Value
+	// and Reaches are the same name.
+	Reaches string `json:"reaches,omitempty"`
 }
 
 // DNSRecordCheck is a DNSRecord plus what the resolver actually returned. OK is

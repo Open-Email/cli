@@ -32,6 +32,13 @@ type Credential struct {
 	// the API, or before core kept it. Display metadata its minter set, never
 	// an authorization input; modelled so the wire shape is complete.
 	Source *string `json:"source"`
+	// HashScheme is a password credential's stored hash format: "native", or
+	// "imported:<scheme>" (bcrypt, sha256-crypt, sha512-crypt, pbkdf2-sha1,
+	// pbkdf2-sha256) for a hash imported from another system, until a
+	// successful password check upgrades it (a bcrypt password of 72 bytes or
+	// more stays imported until a change or reset). Omitted for app
+	// passwords.
+	HashScheme string `json:"hashScheme,omitempty"`
 }
 
 // CreatedCredential is the create response; Token is the one-time plaintext,

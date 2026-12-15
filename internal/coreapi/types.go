@@ -210,6 +210,19 @@ type Account struct {
 	// our own fleets, or a billable Cloudflare custom hostname. It gates CLAIMING
 	// only — clearing it never revokes hostnames already serving clients.
 	VanityHosts bool `json:"vanityHosts"`
+	// SendingModes is the operator gate for core#1068's sending modes: while
+	// true the account may set its SPF include, import DKIM keys, make
+	// selector sets, and put its domains in bounce mode "sender" or sign them
+	// with its own key or selector set. Written only by a system key (PATCH
+	// /accounts/:accountId); not a plan field. A pointer so a core that
+	// predates the field prints nothing rather than a false it never sent.
+	SendingModes *bool `json:"sendingModes,omitempty"`
+	// SpfInclude is the hostname the account's domains authorize with
+	// `include:<hostname>` at their apex in bounce mode "sender", normalized
+	// (lowercase, no trailing dot); nil = none set. Written with PUT/DELETE
+	// /accounts/:accountId/spf-include. No omitempty: null is core's answer
+	// "no include" and --json keeps it.
+	SpfInclude *string `json:"spfInclude"`
 	// WebmailBranding is whether this account may set webmail branding: a
 	// domain's brand name, logo or icon (OPE-393).
 	WebmailBranding bool `json:"webmailBranding"`

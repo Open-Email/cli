@@ -304,6 +304,17 @@
               "null"
             ]
           },
+          "sendingModes": {
+            "description": "True once an operator has opened SENDING MODES for this account, for a provider whose customers' domains keep the provider's own sending records: the account may then set its SPF include (PUT /accounts/:accountId/spf-include), import DKIM keys for its own selectors (POST /accounts/:accountId/dkim-keys), make selector sets (POST /accounts/:accountId/selector-sets), put its domains in bounce mode `sender` and have them sign with one of its DKIM keys (`dkim: {key}`) or under one of its selector sets (`dkim: {selectorSet}`). Written by an operator through PATCH /accounts/:accountId, and not a plan field, so applying a plan never changes it. It cannot be closed while any domain of the account is in bounce mode `sender` or names one of its DKIM keys or selector sets",
+            "type": "boolean"
+          },
+          "spfInclude": {
+            "description": "The hostname the account's domains authorize at their apex with `include:<hostname>`, normalized (lowercase, no trailing dot); null when none is set. Written by the tenant via PUT /accounts/:accountId/spf-include; GET /accounts/:accountId/sending-health reads whether it includes the platform's",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "storageLimitBytes": {
             "description": "Account storage limit in bytes (null = platform default, 0 = unlimited)",
             "format": "int64",
@@ -367,6 +378,8 @@
           "noticeLanguage",
           "vanityHosts",
           "webmailBranding",
+          "sendingModes",
+          "spfInclude",
           "verifiedRecipientsOnly",
           "billingTier",
           "semantic",
@@ -544,6 +557,45 @@
           "deletedAt",
           "purgeAt",
           "restorable"
+        ],
+        "type": "object"
+      },
+      "AccountDkimKey": {
+        "properties": {
+          "bits": {
+            "description": "The RSA modulus size in bits, 1024 to 4096",
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "description": "When the key was imported, in epoch seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Account DKIM key ULID: the handle GET and DELETE take",
+            "type": "string"
+          },
+          "publicKey": {
+            "description": "The public key: base64 of its SubjectPublicKeyInfo DER, the `p=` value of the DKIM record",
+            "type": "string"
+          },
+          "publicTxt": {
+            "description": "The TXT value to publish at `<selector>._domainkey.<domain>`: `v=DKIM1; k=rsa; p=<publicKey>`. A value over 255 characters is published as several strings of one TXT record, which receivers join. Quotes a DNS editor stores inside the value are part of the record, which receivers then refuse and the DNS check does not count as live",
+            "type": "string"
+          },
+          "selector": {
+            "description": "The key's DKIM selector, one DNS label in lowercase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "selector",
+          "bits",
+          "publicKey",
+          "publicTxt",
+          "createdAt"
         ],
         "type": "object"
       },
@@ -1141,6 +1193,48 @@
         ],
         "type": "object"
       },
+      "AccountSelectorSet": {
+        "properties": {
+          "aliases": {
+            "description": "The two selector names, keyed by the platform selector each is paired with",
+            "properties": {
+              "oe1": {
+                "description": "The selector name paired with the platform selector `oe1`, lowercase",
+                "type": "string"
+              },
+              "oe2": {
+                "description": "The selector name paired with the platform selector `oe2`, lowercase",
+                "type": "string"
+              }
+            },
+            "required": [
+              "oe1",
+              "oe2"
+            ],
+            "type": "object"
+          },
+          "createdAt": {
+            "description": "When the set was made, in epoch seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Account selector set ULID: the handle GET and DELETE take, and what a domain names in `dkim: {selectorSet}`",
+            "type": "string"
+          },
+          "target": {
+            "description": "The reseller's hostname that holds the alias records, lowercase with no trailing dot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "target",
+          "aliases",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "AccountSendUsage": {
         "properties": {
           "accountId": {
@@ -1314,6 +1408,21 @@
           "creates",
           "windowSeconds",
           "burstWindowSeconds"
+        ],
+        "type": "object"
+      },
+      "AccountSpfInclude": {
+        "properties": {
+          "spfInclude": {
+            "description": "The account's SPF include, normalized (lowercase, no trailing dot); null when none is set",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "spfInclude"
         ],
         "type": "object"
       },
@@ -1895,7 +2004,7 @@
             ]
           },
           "rights": {
-            "description": "The rights this key was minted with (routing, sharing, credentials, filters, templates), in that order; ABSENT for a key holding every right. A key minted with rights is a delegate: it changes only the surfaces its rights name, and never deletes its account or a mailbox, hands out or loosens a way in with no bound (a password, recovery, a security key, a full app password), destroys anything with no undo window or by retention, or reaches JMAP; anything else answers 403 credential_rights naming what it needs. An EMPTY list is a delegate with no right at all, the key an agent should hold, and also how the listing shows a stored value core cannot read (a hand-edited row), which refuses to authenticate.",
+            "description": "The rights this key was minted with (routing, sharing, credentials, filters, templates), in that order; ABSENT for a key holding every right. A key minted with rights is a delegate: it changes only the surfaces its rights name, and never deletes or restores its account, deletes a mailbox, hands out or loosens a way in with no bound (a password, recovery, a security key, a full app password), destroys anything with no undo window or by retention, or reaches JMAP; anything else answers 403 credential_rights naming what it needs. An EMPTY list is a delegate with no right at all, the key an agent should hold, and also how the listing shows a stored value core cannot read (a hand-edited row), which refuses to authenticate.",
             "items": {
               "enum": [
                 "routing",
@@ -2660,6 +2769,14 @@
         ],
         "type": "object"
       },
+      "BounceMode": {
+        "description": "Where the domain's bounces go. `default`: the platform rewrites the envelope sender to `oe-bounce.<domain>`, so bounces and complaints come back here and feed suppression and delivery events; the domain publishes the `oe-bounce.` CNAME. `sender`: mail leaves with the envelope sender as submitted, so bounces go to the submitting account's own systems and nothing here learns of them; the domain's SPF record must include the account's SPF include instead, or the platform's SPF include directly where the deployment configures one. `sender` needs the account's sending modes enabled and its SPF include set",
+        "enum": [
+          "default",
+          "sender"
+        ],
+        "type": "string"
+      },
       "ContactSuggestion": {
         "properties": {
           "address": {
@@ -3156,6 +3273,18 @@
               "integer",
               "null"
             ]
+          },
+          "hashScheme": {
+            "description": "Stored hash format of a login password. Bcrypt passwords of 72 UTF-8 bytes or more report 'imported:bcrypt' until a password change or reset. Other legacy hashes report 'imported:<scheme>' until a successful password check upgrades them to 'native'. Omitted for app passwords",
+            "enum": [
+              "native",
+              "imported:bcrypt",
+              "imported:sha256-crypt",
+              "imported:sha512-crypt",
+              "imported:pbkdf2-sha1",
+              "imported:pbkdf2-sha256"
+            ],
+            "type": "string"
           },
           "id": {
             "description": "Unique credential ULID",
@@ -4211,7 +4340,7 @@
       "DmarcSource": {
         "properties": {
           "class": {
-            "description": "Classification of source ('platform', 'aligned_third_party', or 'unaligned')",
+            "description": "Classification of source: 'platform' (signed under the platform's own DKIM selectors, oe1/oe2: mail we relayed in the default DKIM mode; what we relay for a domain on an account DKIM key, `dkim: {key}`, carries that key's selector, and for a domain on a selector set, `dkim: {selectorSet}`, the set's alias, so either is classed as one of the other two; a source is one IP over the whole window, classed by the greatest selector among its reports, so across a change of DKIM mode the key-signed and oe1/oe2-signed mail of one relay share whichever class that selector gives), 'aligned_third_party' (passing DMARC), or 'unaligned'",
             "enum": [
               "platform",
               "aligned_third_party",
@@ -4326,7 +4455,7 @@
       "DnsRecord": {
         "properties": {
           "accept": {
-            "description": "Alternative accepted DNS record values. On an MX record whose value is a vanity MX hostname not verified yet (the record's purpose says so), these are the only values that count as live until it is",
+            "description": "Alternative accepted DNS record values. On an MX record whose value is a vanity MX hostname not verified yet (the record's purpose says so), these are the only values that count as live until it is. On the apex SPF record of a domain in bounce mode `sender` (kind `spf`, type TXT), each is a whole record naming the platform's SPF include instead of the account's: the domain's one SPF record counts as live when it includes either",
             "items": {
               "type": "string"
             },
@@ -4360,6 +4489,10 @@
           },
           "purpose": {
             "description": "Human-readable explanation of why this DNS record is required",
+            "type": "string"
+          },
+          "reaches": {
+            "description": "For a selector-set alias: the platform DKIM name the alias must reach through its CNAME chain. The record counts as live when the chain from `name` reaches it; `value` is the reseller's name the alias normally points at",
             "type": "string"
           },
           "required": {
@@ -4403,7 +4536,7 @@
           {
             "properties": {
               "found": {
-                "description": "Normalized values seen at `name`; empty when absent. For DMARC, only the TXT values receivers count as DMARC records (first tag v=DMARC1). A cached answer repeats the values its live check found; it is empty for a record that check stored none for",
+                "description": "Normalized values seen at `name`; empty when absent. For DMARC, only the TXT values receivers count as DMARC records (first tag v=DMARC1). For an account DKIM key's TXT record, every TXT value at the name, whatever it says: receivers refuse a key published beside another TXT record, so two here is the reason `ok` is false. For a selector-set alias, the target of each CNAME hop from `name`, in order. A cached answer repeats the values its live check found; it is empty for a record that check stored none for",
                 "items": {
                   "type": "string"
                 },
@@ -4421,7 +4554,7 @@
                 "type": "string"
               },
               "ok": {
-                "description": "Absent = liveness unknown (the resolver was unreachable, or answered SERVFAIL or REFUSED), distinct from false. DMARC: true only when exactly one DMARC record applies and it publishes a policy (a valid p= and, where written, a valid sp=; or a rua, read as p=none). With two or more, receivers apply no DMARC, so it is false and `found` lists each. With none at the domain's own name, a parent's applies, as receivers fall back to it (`inheritedFrom`)",
+                "description": "Absent = liveness unknown (the resolver was unreachable, or answered SERVFAIL or REFUSED), distinct from false. DMARC: true only when exactly one DMARC record applies and it publishes a policy (a valid p= and, where written, a valid sp=; or a rua, read as p=none). With two or more, receivers apply no DMARC, so it is false and `found` lists each. With none at the domain's own name, a parent's applies, as receivers fall back to it (`inheritedFrom`). An account DKIM key's TXT record: true only when exactly one TXT record is at the name (followed through a CNAME) and it publishes that key, read byte for byte as the outbound MTA reads it before it signs (a quote stored inside the record is part of it): its tags, then the RSA key itself, so a `p=` holding the key's SubjectPublicKeyInfo or its bare RSAPublicKey both match. A selector-set alias (a record with `reaches`): true only when the CNAME chain from `name` reaches `reaches`, at most five hops; a TXT record copied to the alias does not count",
                 "type": "boolean"
               },
               "policy": {
@@ -4450,7 +4583,7 @@
             "type": "boolean"
           },
           "dkim": {
-            "description": "True if DKIM CNAME records are correctly configured",
+            "description": "True if the DKIM records are correctly configured: both DKIM CNAMEs, or, for a domain on an account DKIM key, that key's TXT record, or, for a domain on a selector set, both alias CNAMEs reaching their paired platform names",
             "type": "boolean"
           },
           "dmarc": {
@@ -4492,6 +4625,9 @@
               "null"
             ]
           },
+          "bounce": {
+            "$ref": "#/components/schemas/BounceMode"
+          },
           "createdAt": {
             "description": "Creation timestamp in epoch seconds",
             "format": "int64",
@@ -4500,6 +4636,9 @@
           "dav": {
             "description": "True if CalDAV and CardDAV service discovery is enabled",
             "type": "boolean"
+          },
+          "dkim": {
+            "$ref": "#/components/schemas/DomainDkimMode"
           },
           "dmarc": {
             "description": "True if DMARC aggregate report processing is enabled",
@@ -4565,7 +4704,7 @@
             ]
           },
           "receiveOnly": {
-            "description": "True for the RECEIVE-ONLY mode, the mirror of sendOnly: the domain receives here and its outbound mail goes through somebody else, so the send-authentication records (bounce CNAME + both DKIM CNAMEs) leave the DNS checklist AND the verdict and sending is never activated. The owner's choice, not an enforcement state; mutually exclusive with sendOnly",
+            "description": "True for the RECEIVE-ONLY mode, the mirror of sendOnly: the domain receives here and its outbound mail goes through somebody else, so the send-authentication records (the `spf` record, which is the `oe-bounce.` CNAME or, in bounce mode `sender`, the apex SPF record, and the `dkim` records, which are both DKIM CNAMEs or, on an account DKIM key, that key's TXT record, or, on a selector set, its two alias CNAMEs) leave the DNS checklist AND the verdict and sending is never activated. The owner's choice, not an enforcement state; mutually exclusive with sendOnly",
             "type": "boolean"
           },
           "receiving": {
@@ -4601,7 +4740,7 @@
             "type": "boolean"
           },
           "sendVerified": {
-            "description": "True once the send records (bounce CNAME + both DKIM CNAMEs) were proven live by POST /domains — the EARNED half of sendability; false means 'publish DNS', never 'stopped'. Always false for a receiveOnly domain, which is never offered those records",
+            "description": "True once the send records (the `spf` record, which is the `oe-bounce.` CNAME or, in bounce mode `sender`, the apex SPF record, and the `dkim` records, which are both DKIM CNAMEs or, on an account DKIM key, that key's TXT record, or, on a selector set, its two alias CNAMEs) were proven live by POST /domains: the EARNED half of sendability; false means 'publish DNS', never 'stopped'. Always false for a receiveOnly domain, which is never offered those records",
             "type": "boolean"
           },
           "sending": {
@@ -4657,6 +4796,8 @@
           "subdomainAddressing",
           "srs",
           "mxHost",
+          "bounce",
+          "dkim",
           "dnsStatus",
           "dnsCheckedAt",
           "accountId",
@@ -4759,6 +4900,43 @@
             "$ref": "#/components/schemas/ErrorBody"
           }
         ]
+      },
+      "DomainDkimMode": {
+        "anyOf": [
+          {
+            "enum": [
+              "default"
+            ],
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "description": "The account DKIM key's ULID (GET /accounts/:accountId/dkim-keys/:dkimKeyId)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "selectorSet": {
+                "description": "The account selector set's ULID (GET /accounts/:accountId/selector-sets/:selectorSetId)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "selectorSet"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Which DKIM key signs the domain's outbound mail. `default`: the platform's key, under its rotating selectors `oe1` and `oe2`, which the domain publishes as two CNAMEs. `{key}`: one of the account's own DKIM keys, under that key's selector, which the domain publishes as the key's TXT record at `<selector>._domainkey.<domain>`; sending is earned on that record instead of the CNAMEs. `{selectorSet}`: the platform's key, under the selector names of one of the account's selector sets (a provider's own names, each paired with `oe1` or `oe2`); the domain keeps a CNAME at each `<alias>._domainkey.<domain>` whose chain reaches the paired `oe1` or `oe2` name, and sending is earned on both chains instead of on the platform CNAMEs. A domain whose `{key}` or `{selectorSet}` names one its account no longer holds is offered no DKIM record, never earns sending and sends unsigned. `{key}` and `{selectorSet}` need the account's sending modes enabled"
       },
       "DomainDmarc": {
         "properties": {
@@ -5223,6 +5401,16 @@
           "retentionDays"
         ],
         "type": "object"
+      },
+      "DomainUpdateConflict": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/SendingRecordsNotLive"
+          },
+          {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        ]
       },
       "DomainUsage": {
         "properties": {
@@ -14649,6 +14837,73 @@
         ],
         "type": "object"
       },
+      "SelectorSetAliasHealth": {
+        "properties": {
+          "alias": {
+            "description": "The selector name the set pairs with it",
+            "type": "string"
+          },
+          "found": {
+            "description": "The target of each CNAME hop from `name`, in order; empty when there is none",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "The reseller's `<alias>._domainkey.<target>`, where the chain was read: the name each domain on the set points its own alias at",
+            "type": "string"
+          },
+          "ok": {
+            "description": "True when the CNAME chain from `name` reaches `reaches` within 5 hops, counted from `name`. A domain's own check counts its 5 from the domain's alias, whose first hop leads to `name`, so a domain whose alias points at `name` passes only while this chain reaches `reaches` within 4; a domain whose alias points straight at `reaches` passes whatever this chain does. A chain to the other platform selector, a TXT record copied at the name, or no such name reads false. A chain is judged by its hops: one that reaches `reaches` reads true even while that name has no record yet, which the resolver answers as no such name. Absent when the lookup failed, or when the deployment has no DKIM hostname (no lookup is made).",
+            "type": "boolean"
+          },
+          "reaches": {
+            "description": "The platform DKIM name the chain must reach: `<selector>.` followed by the platform's DKIM hostname. Absent on a deployment with no DKIM hostname, where there is nothing to reach and nothing is signed",
+            "type": "string"
+          },
+          "selector": {
+            "description": "The platform selector the alias is paired with",
+            "enum": [
+              "oe1",
+              "oe2"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "selector",
+          "alias",
+          "name",
+          "found"
+        ],
+        "type": "object"
+      },
+      "SelectorSetHealth": {
+        "properties": {
+          "aliases": {
+            "description": "One reading per alias, `oe1` first",
+            "items": {
+              "$ref": "#/components/schemas/SelectorSetAliasHealth"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "The selector set's ULID",
+            "type": "string"
+          },
+          "target": {
+            "description": "The reseller's hostname that holds the alias records",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "target",
+          "aliases"
+        ],
+        "type": "object"
+      },
       "SemanticCoverage": {
         "properties": {
           "complete": {
@@ -15219,6 +15474,54 @@
         ],
         "type": "object"
       },
+      "SendingHealth": {
+        "properties": {
+          "checkedAt": {
+            "description": "When these readings were taken, in epoch seconds. A reading is reused for up to a minute",
+            "format": "int64",
+            "type": "integer"
+          },
+          "selectorSets": {
+            "description": "Each of the account's selector sets (GET /accounts/:accountId/selector-sets), oldest first, with whether each alias's record at the reseller's hostname reaches the platform DKIM name it is paired with. Empty when the account has none. A domain on a set earns sending once both of its own alias CNAMEs reach the platform DKIM names, usually through these names; a customer CNAME straight to the platform's name passes as well. What depends on the chain after that is signing, not sending: a domain keeps sending after a chain breaks, and its mail then leaves unsigned",
+            "items": {
+              "$ref": "#/components/schemas/SelectorSetHealth"
+            },
+            "type": "array"
+          },
+          "spfInclude": {
+            "$ref": "#/components/schemas/SpfIncludeHealth"
+          }
+        },
+        "required": [
+          "checkedAt",
+          "spfInclude",
+          "selectorSets"
+        ],
+        "type": "object"
+      },
+      "SendingRecordsNotLive": {
+        "properties": {
+          "error": {
+            "description": "The domain already sends, and a record its new bounce or DKIM mode needs is not published: publish `records`, then send the change again. Nothing was written",
+            "enum": [
+              "sending_records_not_live"
+            ],
+            "type": "string"
+          },
+          "records": {
+            "description": "The records the requested bounce or DKIM mode needs (the changed modes' only: the `spf` record of a bounce change, the `dkim` records of a DKIM change, both when the body changes both), with what the live check found at each name",
+            "items": {
+              "$ref": "#/components/schemas/DnsRecordCheck"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "error",
+          "records"
+        ],
+        "type": "object"
+      },
       "SharedMailbox": {
         "properties": {
           "createdAt": {
@@ -15490,6 +15793,44 @@
           "coverage"
         ],
         "type": "object"
+      },
+      "SpfIncludeHealth": {
+        "description": "The account's SPF include, read from DNS; null when the account has none",
+        "properties": {
+          "expected": {
+            "description": "The platform's SPF hostname written as an `include:` mechanism",
+            "type": "string"
+          },
+          "found": {
+            "description": "The SPF records found at the name (other TXT records are left out)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "The include's hostname, where the TXT record was looked up",
+            "type": "string"
+          },
+          "ok": {
+            "description": "True when the platform's SPF hostname publishes one valid SPF record, or a provider hostname publishes one SPF record that reaches it through a positive `include:` before any `all` or an effective `redirect=`. Absent when the lookup failed or the platform has no SPF include configured.",
+            "type": "boolean"
+          },
+          "type": {
+            "description": "The record type looked up: TXT",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "expected",
+          "found"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
       },
       "StoragePrefix": {
         "properties": {
@@ -17340,6 +17681,50 @@
         ],
         "type": "object"
       },
+      "UnsupportedPasswordHash": {
+        "properties": {
+          "error": {
+            "enum": [
+              "unsupported_password_hash"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the hash was refused",
+            "type": "string"
+          },
+          "scheme": {
+            "description": "Recognized scheme, when one could be identified",
+            "enum": [
+              "bcrypt",
+              "sha256-crypt",
+              "sha512-crypt",
+              "pbkdf2-sha1",
+              "pbkdf2-sha256"
+            ],
+            "type": "string"
+          },
+          "supportedSchemes": {
+            "items": {
+              "enum": [
+                "bcrypt",
+                "sha256-crypt",
+                "sha512-crypt",
+                "pbkdf2-sha1",
+                "pbkdf2-sha256"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "error",
+          "reason",
+          "supportedSchemes"
+        ],
+        "type": "object"
+      },
       "UploadResult": {
         "properties": {
           "blobId": {
@@ -18597,7 +18982,7 @@
             "type": "array"
           },
           "rights": {
-            "description": "An account key's rights, in the order routing, sharing, credentials, filters, templates — ABSENT for a key minted without rights, which holds every right, and for every other credential kind. Present, this key is a delegate: it changes only the surfaces these rights name, and never deletes its account or a mailbox, hands out or loosens a way in with no bound, destroys anything with no undo window or by retention, or reaches JMAP; a call outside that answers 403 credential_rights naming what it needs. An EMPTY list is a delegate with no right at all. Here so an agent door learns up front what it may change, and a tool server offers a held operation only to a key whose rights name it — absence is NOT a grant made on purpose.",
+            "description": "An account key's rights, in the order routing, sharing, credentials, filters, templates — ABSENT for a key minted without rights, which holds every right, and for every other credential kind. Present, this key is a delegate: it changes only the surfaces these rights name, and never deletes or restores its account, deletes a mailbox, hands out or loosens a way in with no bound, destroys anything with no undo window or by retention, or reaches JMAP; a call outside that answers 403 credential_rights naming what it needs. An EMPTY list is a delegate with no right at all. Here so an agent door learns up front what it may change, and a tool server offers a held operation only to a key whose rights name it — absence is NOT a grant made on purpose.",
             "items": {
               "enum": [
                 "routing",
@@ -19341,6 +19726,10 @@
                       "null"
                     ]
                   },
+                  "sendingModes": {
+                    "description": "Open SENDING MODES for this account, under a contract with a provider whose customers' domains keep the provider's own sending records: the account may then set its SPF include (PUT /accounts/:accountId/spf-include), import DKIM keys for its own selectors (POST /accounts/:accountId/dkim-keys), make selector sets that pair a provider's selector names with the platform's (POST /accounts/:accountId/selector-sets), put its domains in bounce mode `sender` and have them sign with one of its DKIM keys (`dkim: {key}`) or under one of its selector sets (`dkim: {selectorSet}`). Off by default. Not a plan field: applying a plan never opens or closes it. Closing it keeps what the account set, inert, and is refused (409 sending_modes_in_use) while any domain of the account is in bounce mode `sender` or names one of its DKIM keys or selector sets",
+                    "type": "boolean"
+                  },
                   "storageLimitBytes": {
                     "description": "Account-level storage POOL in bytes, across every mailbox the account owns — the number a plan tier is written in. null = the platform default (ACCOUNT_STORAGE_LIMIT_BYTES); 0 = explicitly unlimited (a metered account: overage is billed, never refused). Over it, storing NEW mail answers 507 account_over_quota (temporary at smtp-in, so senders queue); egress is untouched — a full account still sends",
                     "maximum": 9007199254740991,
@@ -19424,7 +19813,7 @@
                 }
               }
             },
-            "description": "account_deleted — the account is inside its deletion window or purged; restore it first; or semantic_mailboxes_opted_in — `semantic: false` while `optedIn` mailboxes are opted in: paid with vectors does not become free; the tenant opts out (which deletes the embeddings) or the account is deleted (which wipes them); or account_not_vetted — the account is in the sandbox (label `untrusted`) and the PATCH would set a limit looser than the sandbox's preset allows: nothing is written, `limits` names each refused field with the sandbox's ceiling (null = the platform default), and `message` says so. Cuts, equal values and clears are accepted; grant the account production access to raise it"
+            "description": "account_deleted: the account is inside its deletion window or purged; restore it first; or sending_modes_in_use: `sendingModes: false` while domains of the account use a sending mode (bounce `sender`, `dkim: {key}` or `dkim: {selectorSet}`): nothing is written, and `domains` counts them, in any state (a disabled domain, an alias and an add still in progress included), a domain in two modes once. Move each back to bounce `default` and dkim `default` first; or domain_transition_in_progress: `sendingModes: false` kept being refused by domains of the account moving in and out of a sending mode while it was written: nothing is written; retry; or semantic_mailboxes_opted_in: `semantic: false` while `optedIn` mailboxes are opted in: paid with vectors does not become free; the tenant opts out (which deletes the embeddings) or the account is deleted (which wipes them); or account_not_vetted: the account is in the sandbox (label `untrusted`) and the PATCH would set a limit looser than the sandbox's preset allows: nothing is written, `limits` names each refused field with the sandbox's ceiling (null = the platform default), and `message` says so. Cuts, equal values and clears are accepted; grant the account production access to raise it"
           },
           "413": {
             "content": {
@@ -23308,7 +23697,7 @@
                     "type": "string"
                   },
                   "rights": {
-                    "description": "Mint a DELEGATE: a key that may change only the surfaces these rights name. 'routing': where mail goes (forwarding, filter rules and Sieve, the vacation reply, a route to anything but a mailbox, a route or pattern removed, a group's members, patterns, webhooks, verified recipients, a mailbox's primary address, preferences and restore, a domain's delivery switches or an alias domain's removal). 'sharing': who reads (mailbox shares, a calendar or address book's sharing and visibility, feed links, a copy into another mailbox). 'credentials': a way in that stays bounded (API keys narrower than this one, app passwords below full, a credential revoked, POP3 pickups, a recovery address removed, a mailbox suspended). 'filters': what mail is let in (allow and block lists, spam filtering, a receive hold, discarding what arrives, contacts, which pass the spam filter). 'templates': what the account's programs send (prepared emails). An EMPTY list is a delegate with no right at all, which still reads everything, files and sends mail, manages domains and makes mailboxes and aliases: the key to hand an agent. Whatever its rights, a delegate is refused deleting or restoring its account; deleting a mailbox, whose routes, lists, shares and credentials no restore brings back; a way in with no bound or its loosening (a password, recovery, the recovery policy, a security key added or removed, a full app password, a suspension lifted); destroying anything with no undo window or by retention (a purge, emptying Recently deleted, a retention window); and JMAP. A refused call answers 403 credential_rights naming what it needs. Omit (or send null) for a key holding every right, as every key did before rights existed. A delegate mints only a delegate, with rights it holds (403 rights_required, rights_not_held). Refused on system keys (400 system_key_unbindable); fixed for the key's life (revoke and re-mint to change).",
+                    "description": "Mint a DELEGATE: a key that may change only the surfaces these rights name. 'routing': where mail goes (forwarding, filter rules and Sieve, the vacation reply, a route to anything but a mailbox, a route or pattern removed, a group's members, patterns, webhooks, verified recipients, a mailbox's primary address, preferences and restore, a domain's delivery switches or an alias domain's removal). 'sharing': who reads (mailbox shares, a calendar or address book's sharing and visibility, feed links, a copy into another mailbox). 'credentials': a way in that stays bounded (API keys narrower than this one, app passwords below full, a credential revoked, POP3 pickups, a recovery address removed, a mailbox suspended). 'filters': what mail is let in (allow and block lists, spam filtering, a receive hold, discarding what arrives, contacts, which pass the spam filter). 'templates': what the account's programs send (prepared emails). An EMPTY list is a delegate with no right at all, which still reads everything, files and sends mail, manages domains and makes mailboxes and aliases: the key to hand an agent. Whatever its rights, a delegate is refused deleting or restoring its account; deleting a mailbox, whose routes, lists, shares and credentials no restore brings back; a way in with no bound or its loosening (a password, recovery, the recovery policy, a security key added or removed, a full app password, a suspension lifted, an SPF include set, a DKIM key imported, or a selector set made or deleted); destroying anything with no undo window or by retention (a purge, emptying Recently deleted or the PIM trash, a retention window, a DKIM key deleted); and JMAP. A refused call answers 403 credential_rights naming what it needs. Omit (or send null) for a key holding every right, as every key did before rights existed. A delegate mints only a delegate, with rights it holds (403 rights_required, rights_not_held). Refused on system keys (400 system_key_unbindable); fixed for the key's life (revoke and re-mint to change).",
                     "items": {
                       "enum": [
                         "routing",
@@ -23745,7 +24134,7 @@
     },
     "/api/v1/identities/{identityId}/credentials": {
       "post": {
-        "description": "Creates an IMAP login password or generates a scoped API app password for a mailbox.",
+        "description": "Creates a login credential from a plaintext password or a supported existing password hash, or generates a scoped API app password. Bcrypt passwords of 72 UTF-8 bytes or more keep their imported hash until a password change or reset. Other legacy hashes upgrade to Core's native PBKDF2 format on a successful password check.",
         "operationId": "post_CredentialCreate",
         "parameters": [
           {
@@ -23765,6 +24154,18 @@
               "schema": {
                 "oneOf": [
                   {
+                    "oneOf": [
+                      {
+                        "required": [
+                          "password"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "passwordHash"
+                        ]
+                      }
+                    ],
                     "properties": {
                       "kind": {
                         "enum": [
@@ -23777,9 +24178,15 @@
                         "type": "string"
                       },
                       "password": {
+                        "description": "Plaintext login password. Supply exactly one of password and passwordHash",
                         "maxLength": 1024,
                         "minLength": 8,
                         "type": "string"
+                      },
+                      "passwordHash": {
+                        "description": "Existing login hash to import verbatim. Supports bcrypt (2a, 2b or 2y, cost 4–14), SHA-256-crypt and SHA-512-crypt (1,000–1,000,000 rounds, applied to passwords within Core's 1,024-character limit), Core PBKDF2-SHA256 and Dovecot PBKDF2-SHA1 (at most 100,000 iterations). The optional Dovecot prefixes {BLF-CRYPT}, {SHA256-CRYPT}, {SHA512-CRYPT} and {PBKDF2} must match the hash. Strip whitespace and passwd-file trailers before import. Supply exactly one of password and passwordHash",
+                        "type": "string",
+                        "writeOnly": true
                       },
                       "scope": {
                         "description": "A login password is always 'full'; any other value is refused",
@@ -23805,8 +24212,7 @@
                       }
                     },
                     "required": [
-                      "kind",
-                      "password"
+                      "kind"
                     ],
                     "type": "object"
                   },
@@ -23831,6 +24237,10 @@
                       },
                       "name": {
                         "maxLength": 128,
+                        "type": "string"
+                      },
+                      "passwordHash": {
+                        "not": {},
                         "type": "string"
                       },
                       "permittedRecipients": {
@@ -23911,11 +24321,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorOrValidation"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/UnsupportedPasswordHash"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    }
+                  ]
                 }
               }
             },
-            "description": "validation_failed, username_required (the identity has no address for the username to default to, as one created withoutAddress has none: name it), invalid_address (an address username must be an ASCII local part on an A-label domain), invalid_username (a bare username must be printable ASCII with no whitespace), username_not_mailbox_address, username_not_in_scope (a DOMAIN-SCOPED api key may only mint a credential whose username is on one of its domains; `domain` names the refused one), permitted_recipients_requires_send (a recipient list on a credential whose scope is not 'send'), or password_required (the mailbox's own bearer sent no currentPassword)"
+            "description": "validation_failed, unsupported_password_hash (unsupported scheme, malformed hash or parameters outside the supported range), username_required (the identity has no address for the username to default to, as one created withoutAddress has none: name it), invalid_address (an address username must be an ASCII local part on an A-label domain), invalid_username (a bare username must be printable ASCII with no whitespace), username_not_mailbox_address, username_not_in_scope (a DOMAIN-SCOPED api key may only mint a credential whose username is on one of its domains; `domain` names the refused one), permitted_recipients_requires_send (a recipient list on a credential whose scope is not 'send'), or password_required (the mailbox's own bearer sent no currentPassword)"
           },
           "401": {
             "content": {
@@ -26799,9 +27219,29 @@
                     "minLength": 3,
                     "type": "string"
                   },
+                  "bounce": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/BounceMode"
+                      },
+                      {
+                        "description": "The domain's bounce mode. Default `default`. Judged before ownership is checked, on a re-POST too, though a re-POST of a domain that exists never changes it (PATCH does). `sender` needs the owning account's sending modes open (403 sending_modes_disabled; a platform domain has no account to open them) and its SPF include set (409 spf_include_required), and a key that is not domain-scoped (403 account_credentials_required; such a key may name `default`). A domain created in `sender` mode earns sending on its apex SPF record, which must include the account's SPF include, or the platform's SPF include directly where the deployment configures one, instead of on the `oe-bounce.` CNAME"
+                      }
+                    ]
+                  },
                   "dav": {
                     "description": "Enable CalDAV/CardDAV autodiscovery DNS checks",
                     "type": "boolean"
+                  },
+                  "dkim": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/DomainDkimMode"
+                      },
+                      {
+                        "description": "The domain's DKIM mode. Default `default`: the platform's key, which the domain publishes as the two CNAMEs `oe1._domainkey.<domain>` and `oe2._domainkey.<domain>`. `{key}` names one of the owning account's own DKIM keys (POST /accounts/:accountId/dkim-keys): the domain's mail is signed with that key, and the domain earns sending on the key's TXT record at `<selector>._domainkey.<domain>` instead of on the CNAMEs. `{selectorSet}` names one of the owning account's selector sets (POST /accounts/:accountId/selector-sets): the domain's mail is signed with the platform's key under the set's alias for the active platform selector, and the domain earns sending on its two alias CNAMEs `<alias>._domainkey.<domain>` (pointing at `<alias>._domainkey.<target>`), each live only when its CNAME chain reaches the paired platform name (the record's `reaches`), instead of on the platform CNAMEs. Judged before ownership is checked, on a re-POST too, though a re-POST of a domain that exists never changes it (PATCH does). `{key}` and `{selectorSet}` need the owning account's sending modes open (403 sending_modes_disabled; a platform domain has no account to open them), a key or set the account holds (400 dkim_key_unavailable or selector_set_unavailable, one answer for one that does not exist, is another account's, or was deleted before the domain was written), and a key that is not domain-scoped (403 account_credentials_required; such a key may name `default`). A key or set a domain names cannot be deleted until the domain moves off it"
+                      }
+                    ]
                   },
                   "dmarc": {
                     "description": "Aggregate DMARC report-ingestion domain (system callers only)",
@@ -26835,7 +27275,7 @@
                     "type": "string"
                   },
                   "receiveOnly": {
-                    "description": "The RECEIVE-ONLY mode (default false), the mirror of `sendOnly`: the domain receives here and its outbound mail goes through somebody else, so `/dns/check` omits the bounce CNAME and both DKIM records — from the checklist AND the verdict — and sending can never be activated. Mutually exclusive with `sendOnly`.",
+                    "description": "The RECEIVE-ONLY mode (default false), the mirror of `sendOnly`: the domain receives here and its outbound mail goes through somebody else, so `/dns/check` omits the `spf` record (the `oe-bounce.` CNAME, or the apex SPF record in bounce mode `sender`) and the `dkim` records (both DKIM CNAMEs, an account DKIM key's TXT, or a selector set's alias CNAMEs) from the checklist AND the verdict, and sending can never be activated. Mutually exclusive with `sendOnly`.",
                     "type": "boolean"
                   },
                   "sendOnly": {
@@ -26905,7 +27345,7 @@
                 }
               }
             },
-            "description": "validation_failed - the body is strict, so an UNRECOGNIZED field (a retired spelling such as the old `canSend`/`canReceive`) is refused rather than ignored; invalid_domain - the name or aliasOf fails canonicalization (not a convertible, LDH-valid domain; a non-xn label with hyphens at UTS 46 positions 3-4) or mixes scripts (a label whose Unicode form mixes Latin with Cyrillic or Greek); domain_not_verified - control is not proven: the response's `record` field is the exact ownership TXT to publish, so publish it and POST again (`DomainNotVerified`), or, for a domain whose mail already goes to a vanity MX hostname this account claims, point every MX record at it and name it as mxHost; account_required or unknown_account (system caller naming the owner); send_receive_exclusive (sendOnly and receiveOnly together describe a domain the platform does nothing for); subdomain_addressing_exclusive (subdomainAddressing on a platform domain, or beside srs, fbl or dmarc); mx_host_unavailable (mxHost is not the `mx` hostname of another domain of the same account, the one answer for every such name); or an invalid aliasOf: alias_self, unknown_domain, alias_cross_account, alias_chain, alias_fbl_exclusive"
+            "description": "validation_failed - the body is strict, so an UNRECOGNIZED field (a retired spelling such as the old `canSend`/`canReceive`) is refused rather than ignored; invalid_domain - the name or aliasOf fails canonicalization (not a convertible, LDH-valid domain; a non-xn label with hyphens at UTS 46 positions 3-4) or mixes scripts (a label whose Unicode form mixes Latin with Cyrillic or Greek); domain_not_verified - control is not proven: the response's `record` field is the exact ownership TXT to publish, so publish it and POST again (`DomainNotVerified`), or, for a domain whose mail already goes to a vanity MX hostname this account claims, point every MX record at it and name it as mxHost; account_required or unknown_account (system caller naming the owner); send_receive_exclusive (sendOnly and receiveOnly together describe a domain the platform does nothing for); subdomain_addressing_exclusive (subdomainAddressing on a platform domain, or beside srs, fbl or dmarc); mx_host_unavailable (mxHost is not the `mx` hostname of another domain of the same account, the one answer for every such name); dkim_key_unavailable (`dkim` names a key the owning account does not hold: one that does not exist, another account's, or one deleted before the domain was written, the one answer for each; judged before ownership, and nothing is created); selector_set_unavailable (`dkim` names a selector set the owning account does not hold, on the same terms as a key); or an invalid aliasOf: alias_self, unknown_domain, alias_cross_account, alias_chain, alias_fbl_exclusive"
           },
           "401": {
             "content": {
@@ -26925,7 +27365,7 @@
                 }
               }
             },
-            "description": "ingestion_not_writable: fbl, dmarc and srs turn the whole domain into a report-ingestion sink and are operator state; only a system caller may turn one on. Re-sending the value the domain already carries (as well as false, or omitting them) is unaffected; domain_blocked — the domain, or a parent of it, is on the platform blocklist: refused on the create path only and after proof of control, so an already-registered domain keeps advancing and an unproven caller still sees domain_not_verified; domain_limit_reached — the account already holds as many domains as its limit allows (`maxDomains` carries the number, as GET /accounts/:accountId/limits reports it; aliases count, and so does an add or a removal still in progress): asked of a NEW name only, after proof of control, so a domain the account holds keeps advancing whatever the count, and nothing is created. Permanent until the account removes a domain or its limit is raised. Account callers only: a system caller is not held to it"
+            "description": "ingestion_not_writable: fbl, dmarc and srs turn the whole domain into a report-ingestion sink and are operator state; only a system caller may turn one on. Re-sending the value the domain already carries (as well as false, or omitting them) is unaffected; domain_blocked: the domain, or a parent of it, is on the platform blocklist: refused on the create path only and after proof of control, so an already-registered domain keeps advancing and an unproven caller still sees domain_not_verified; domain_limit_reached: the account already holds as many domains as its limit allows (`maxDomains` carries the number, as GET /accounts/:accountId/limits reports it; aliases count, and so does an add or a removal still in progress): asked of a NEW name only, after proof of control, so a domain the account holds keeps advancing whatever the count, and nothing is created. Permanent until the account removes a domain or its limit is raised. Account callers only: a system caller is not held to it; sending_modes_disabled: the body asks for bounce `sender`, a DKIM key (`dkim: {key}`) or a selector set (`dkim: {selectorSet}`) while the owning account's sending modes are not open (or it names no account: a platform domain has none), judged before ownership, so nothing is asked of DNS and nothing is created; also when they closed while the request ran, so nothing was created; account_credentials_required: a domain-scoped key named a domain outside its scope, or asked for bounce `sender`, a DKIM key or a selector set (such a key may name `default` for either mode)"
           },
           "409": {
             "content": {
@@ -26935,7 +27375,7 @@
                 }
               }
             },
-            "description": "domain_claimed_elsewhere (the caller proved control, but another account holds the domain — an operator must transfer it), domain_unavailable (identical for every other conflict — no tenant enumeration), account_deleted, alias_conflict, or domain_transition_in_progress (retry after the registration settles, among others when, on a create not proven through its mxHost, that claim was away when the row was written and back when the refusal was explained, so nothing was created (a claim still away answers 400 mx_host_unavailable); also when a PATCH changed the domain's mxHost while its records were checked, so no DNS verdict was stored and sending was not switched on: on a create the domain itself was created, and a retry advances it)"
+            "description": "domain_claimed_elsewhere (the caller proved control, but another account holds the domain, and an operator must transfer it), domain_unavailable (identical for every other conflict: no tenant enumeration), account_deleted, alias_conflict, or domain_transition_in_progress (retry after the registration settles, among others when, on a create not proven through its mxHost, that claim was away when the row was written and back when the refusal was explained, so nothing was created (a claim still away answers 400 mx_host_unavailable); also when a PATCH changed the domain's mxHost, bounce mode or DKIM key or selector set (or, in bounce mode `sender`, the account's SPF include changed) while its records were checked, so no DNS verdict was stored and sending was not switched on: on a create the domain itself was created, and a retry advances it; also when the account's SPF include changed, or its sending modes closed and opened again, between the judgement of bounce `sender`, a DKIM key or a selector set and the INSERT, so nothing was created), or spf_include_required (the body asks for bounce `sender` while the owning account holds no SPF include: set one first with PUT /accounts/:accountId/spf-include; also when it was cleared while the request ran, so nothing was created)"
           },
           "413": {
             "content": {
@@ -27218,9 +27658,29 @@
                       "null"
                     ]
                   },
+                  "bounce": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/BounceMode"
+                      },
+                      {
+                        "description": "The domain's bounce mode. Judged on the transition: re-sending the mode the domain already has is no request and writes nothing (a body with nothing else answers the domain as it is). `sender` needs the account's sending modes open (403 sending_modes_disabled; a platform domain has none) and its SPF include set (409 spf_include_required), and a key that is not domain-scoped (403 account_credentials_required; such a key may move a domain back to `default`). On a domain that already sends (sendVerified, even while it is receive-only: turning that off resumes sending with no check of its own), the change is checked live first, against the one record the new mode needs (the apex SPF record for `sender`, the `oe-bounce.` CNAME for `default`): a record not published refuses it with the records (409 sending_records_not_live), a lookup that fails refuses it as 503 verification_unavailable, and the check spends the account's DNS check budget (429 rate_limited). On a domain that does not send yet the mode is stored with no lookup: its activation reads the new mode's record. A changed mode drops the `spf` verdict from dnsStatus, and the check's time from dnsCheckedAt, until the next check reads them. Not in a body that makes the domain an alias (alias_sending_modes_exclusive)"
+                      }
+                    ]
+                  },
                   "dav": {
                     "description": "Enable CalDAV/CardDAV autodiscovery checks",
                     "type": "boolean"
+                  },
+                  "dkim": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/DomainDkimMode"
+                      },
+                      {
+                        "description": "The domain's DKIM mode: `default`, the platform's key, published as the CNAMEs `oe1._domainkey.<domain>` and `oe2._domainkey.<domain>`; `{key}`, one of the account's own DKIM keys, published as that key's TXT record at `<selector>._domainkey.<domain>`; or `{selectorSet}`, one of the account's selector sets, the platform's key under the set's aliases, published as the two alias CNAMEs `<alias>._domainkey.<domain>`, each live only when its CNAME chain reaches the paired platform name (the record's `reaches`). Judged on the transition: re-sending the mode the domain already has is no request and writes nothing (a body with nothing else answers the domain as it is). `{key}` and `{selectorSet}` need the account's sending modes open (403 sending_modes_disabled; a platform domain has none), a key or set the account holds (400 dkim_key_unavailable or selector_set_unavailable, one answer for one that does not exist, is another account's, or was deleted while the request ran), and a key that is not domain-scoped (403 account_credentials_required; such a key may move a domain back to `default`). On a domain that already sends (sendVerified, even while it is receive-only: turning that off resumes sending with no check of its own), the change is checked live first, against the records the new mode needs (the key's TXT for `{key}`, both alias chains for `{selectorSet}`, both CNAMEs for `default`), in the same lookup as the bounce mode's record when the body changes that too: a record not published refuses it with the records (409 sending_records_not_live), a lookup that fails refuses it as 503 verification_unavailable, and the check spends the account's DNS check budget once (429 rate_limited). On a domain that does not send yet the mode is stored with no lookup: its activation reads the new mode's records. A changed mode drops the `dkim` verdict from dnsStatus, and the check's time from dnsCheckedAt, until the next check reads them. A key or set a domain names cannot be deleted until the domain moves off it. Not in a body that makes the domain an alias (alias_sending_modes_exclusive)"
+                      }
+                    ]
                   },
                   "dmarc": {
                     "description": "Aggregate DMARC report ingestion (enabling is system-only)",
@@ -27355,7 +27815,7 @@
                 }
               }
             },
-            "description": "validation_failed (the body is strict: an unrecognized field is refused, never silently dropped), empty_patch, invalid_domain (an aliasOf that fails domain canonicalization or the mixed-script refusal), send_receive_exclusive (the post-patch state would be both sendOnly and receiveOnly), subdomain_addressing_exclusive (turning subdomainAddressing on for a platform domain, or for one whose post-patch state has srs, fbl or dmarc set), mx_host_unavailable (mxHost is not the `mx` hostname of another domain of the same account, the one answer for every such name), alias_mx_host_exclusive (a body that sets aliasOf to a domain may not carry mxHost), alias_self, unknown_domain (alias target), alias_cross_account (system caller: the target belongs to a different account than the alias domain), alias_chain, or alias_fbl_exclusive"
+            "description": "validation_failed (the body is strict: an unrecognized field is refused, never silently dropped), empty_patch, invalid_domain (an aliasOf that fails domain canonicalization or the mixed-script refusal), send_receive_exclusive (the post-patch state would be both sendOnly and receiveOnly), subdomain_addressing_exclusive (turning subdomainAddressing on for a platform domain, or for one whose post-patch state has srs, fbl or dmarc set), mx_host_unavailable (mxHost is not the `mx` hostname of another domain of the same account, the one answer for every such name), dkim_key_unavailable (`dkim` names a key the account does not hold: one that does not exist, another account's, or one deleted while the request ran, the one answer for each; nothing was written), selector_set_unavailable (`dkim` names a selector set the account does not hold, on the same terms as a key), alias_mx_host_exclusive (a body that sets aliasOf to a domain may not carry mxHost), alias_sending_modes_exclusive (a body that sets aliasOf to a domain may not carry bounce or dkim, whatever their values), alias_self, unknown_domain (alias target), alias_cross_account (system caller: the target belongs to a different account than the alias domain), alias_chain, or alias_fbl_exclusive"
           },
           "401": {
             "content": {
@@ -27375,7 +27835,7 @@
                 }
               }
             },
-            "description": "sending_not_writable: `sendVerified` and `sendHold` are operator state — account callers earn sending by publishing DNS and re-POSTing /domains, and a hold its owner could lift is not a hold. Refused for ANY value of either from a non-system caller. ingestion_not_writable: the fbl/dmarc ingestion flags are operator state, so only a system caller may turn one on (an owner may turn them off, and may re-send an unchanged value; a re-send racing an operator's revoke is refused, never re-enabled, and then nothing else in the patch is applied either). dns_status_not_writable, dnsStatus is the platform's resolved verdict, written by POST /domains/:domain/dns/check"
+            "description": "sending_not_writable: `sendVerified` and `sendHold` are operator state: account callers earn sending by publishing DNS and re-POSTing /domains, and a hold its owner could lift is not a hold. Refused for ANY value of either from a non-system caller. ingestion_not_writable: the fbl/dmarc ingestion flags are operator state, so only a system caller may turn one on (an owner may turn them off, and may re-send an unchanged value; a re-send racing an operator's revoke is refused, never re-enabled, and then nothing else in the patch is applied either). dns_status_not_writable, dnsStatus is the platform's resolved verdict, written by POST /domains/:domain/dns/check. sending_modes_disabled: bounce `sender`, a DKIM key (`dkim: {key}`) or a selector set (`dkim: {selectorSet}`) while the account's sending modes are not open (a platform domain has none), judged before any DNS lookup, and again by the write itself, so a close landing while the request runs refuses it with nothing written. account_credentials_required: a domain-scoped key asked for bounce `sender`, a DKIM key or a selector set (it may move a domain back to `default` for either mode)"
           },
           "404": {
             "content": {
@@ -27391,11 +27851,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/DomainUpdateConflict"
                 }
               }
             },
-            "description": "domain_in_use, domain_is_alias_target, alias_fbl_exclusive, alias_conflict, account_deleted, domain_has_mx_hostname (setting mxHost on a domain that claims an `mx` hostname of its own: release it first), or domain_transition_in_progress (among others, the account removed the domain and added it again while this request ran, so nothing was written: retry)"
+            "description": "domain_in_use, domain_is_alias_target, alias_fbl_exclusive, alias_conflict, account_deleted, domain_has_mx_hostname (setting mxHost on a domain that claims an `mx` hostname of its own: release it first), spf_include_required (bounce `sender` while the account holds no SPF include, or one cleared while the request ran: set one with PUT /accounts/:accountId/spf-include), sending_records_not_live (the domain already sends, and a record its new bounce or DKIM mode needs is not published: `records` lists the records of the changed modes with what the live check found; publish them and send the change again, nothing was written; `SendingRecordsNotLive`), or domain_transition_in_progress (among others, the account removed the domain and added it again while this request ran, or its SPF include, the domain's bounce mode or its DKIM key or selector set changed between the judgement and the write, so nothing was written: retry)"
           },
           "413": {
             "content": {
@@ -27406,6 +27866,24 @@
               }
             },
             "description": "too_large: JSON request body exceeds 1 MiB or 500,000 values (object keys included), checked before parsing"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "rate_limited — a bounce or DKIM change on a domain that already sends checks its records live, which spends the account's DNS check budget, the one forced checks spend, once per request whether one mode changes or both, and it is spent: retry after Retry-After. Nothing was looked up or written",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "502": {
             "content": {
@@ -27425,7 +27903,7 @@
                 }
               }
             },
-            "description": "temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "description": "verification_unavailable — a bounce or DKIM change on a domain that already sends could not read a record its new mode needs (the resolver was unreachable, or answered SERVFAIL or REFUSED): unknown is no pass, so nothing was written. Retryable. Or temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before retrying, when the wait is known",
@@ -27535,7 +28013,7 @@
     },
     "/api/v1/domains/{domain}/dns/check": {
       "post": {
-        "description": "Queries live DNS for required records (MX, SPF, DKIM CNAMEs, DMARC, SRV) and returns validation status and required values.",
+        "description": "Queries live DNS for required records (MX, SPF, the DKIM CNAMEs, an account DKIM key's TXT or a selector set's alias CNAMEs, DMARC, SRV) and returns validation status and required values.",
         "operationId": "post_DomainDnsCheck",
         "parameters": [
           {
@@ -27612,7 +28090,7 @@
                 }
               }
             },
-            "description": "domain_transition_in_progress — the domain was removed, added again, its account deleted or its mxHost changed while its records were checked, or its add has not finished, so nothing was stored. Retry: the next check answers for the domain as it is then; while an add is still settling, every check answers this until it does"
+            "description": "domain_transition_in_progress — the domain was removed, added again or its account deleted while its records were checked, or a PATCH changed its mxHost, bounce mode or DKIM mode (or, in bounce mode `sender`, the account's SPF include changed) meanwhile, or its add has not finished, so nothing was stored. Retry: the next check answers for the domain as it is then; while an add is still settling, every check answers this until it does"
           },
           "429": {
             "content": {
@@ -27652,6 +28130,1201 @@
           }
         },
         "summary": "Check domain DNS records",
+        "tags": [
+          "Domains"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/spf-include": {
+      "put": {
+        "description": "Sets the hostname the account's domains authorize at their apex with `include:<hostname>`. The owning account key, if minted without rights, or a system key can set it while the operator's sending-modes gate is open: whoever runs the include's servers sends as every domain that publishes it. GET /accounts/:accountId/sending-health checks whether this hostname reaches the platform's SPF hostname. Stored in lowercase ASCII with no trailing dot.",
+        "operationId": "put_AccountSpfIncludePut",
+        "parameters": [
+          {
+            "description": "Account ULID identifier",
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "description": "Account ULID identifier",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "spfInclude": {
+                    "description": "The hostname the account's domains authorize at their apex with `include:<hostname>`. A hostname of at least two labels, with letters, digits, hyphens and underscores in its ASCII form. Stored in lowercase ASCII with no trailing dot. GET /accounts/:accountId/sending-health checks whether it reaches the platform's SPF hostname.",
+                    "maxLength": 254,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "spfInclude"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSpfInclude"
+                }
+              }
+            },
+            "description": "The SPF include now set"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOrValidation"
+                }
+              }
+            },
+            "description": "validation_failed, or invalid_hostname (not a hostname: letters, digits, hyphens and underscores, at least two labels)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns sending_modes_disabled when the operator gate is closed. Returns account_deleted when the account key belongs to an account scheduled for deletion. Returns credential_rights (`required: unrestricted`) for any key minted with rights, an empty list included, before the account is read."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Account not found or not accessible to this principal"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns account_deleted if the write encounters a deleted or purged account. Returns spf_include_in_use when a domain of the account is in bounce mode `sender`, whose SPF record names the include the account holds. Nothing is written, and `domains` counts those domains. Setting the value already held succeeds. To change it, move those domains back to bounce `default` first."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "too_large: JSON request body exceeds 1 MiB or 500,000 values (object keys included), checked before parsing"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Set account SPF include",
+        "tags": [
+          "Domains"
+        ],
+        "x-max-json-body-bytes": 1048576
+      },
+      "delete": {
+        "description": "Clears the account's SPF include. Allowed whether or not the account's sending modes are open, and refused while a domain of the account is in bounce mode `sender`.",
+        "operationId": "delete_AccountSpfIncludeDelete",
+        "parameters": [
+          {
+            "description": "Account ULID identifier",
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "description": "Account ULID identifier",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSpfInclude"
+                }
+              }
+            },
+            "description": "No SPF include is set"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns account_deleted when the account key belongs to an account scheduled for deletion."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Account not found or not accessible to this principal"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns account_deleted if the write encounters a deleted or purged account. Returns spf_include_in_use when a domain of the account is in bounce mode `sender`, whose SPF record names the include. Nothing is cleared, and `domains` counts those domains. Move those domains back to bounce `default` first."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Clear account SPF include",
+        "tags": [
+          "Domains"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/sending-health": {
+      "get": {
+        "description": "Reports whether the account's SPF include publishes exactly one SPF record and reaches the platform's SPF hostname, and whether each alias of each of the account's selector sets leads, through the CNAME at the reseller's `<alias>._domainkey.<target>`, to the platform DKIM name it is paired with. A reading is reused for up to a minute, and a selector set made or deleted since takes a new one. A new reading counts once against the same account budget as forced domain DNS checks, whatever it checks. An account with no include and no selector set is answered with no lookup and counts nothing, as is an account with no include on a deployment with no platform DKIM name.",
+        "operationId": "get_AccountSendingHealthGet",
+        "parameters": [
+          {
+            "description": "Account ULID identifier",
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "description": "Account ULID identifier",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendingHealth"
+                }
+              }
+            },
+            "description": "The account's sending health"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns account_deleted when the account key belongs to an account scheduled for deletion."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Account not found or not accessible to this principal"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "rate_limited — the account's DNS check budget is spent; retry after `Retry-After` seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Check account sending health",
+        "tags": [
+          "Domains"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/dkim-keys": {
+      "post": {
+        "description": "Imports an RSA private key under the account's own DKIM selector and answers the TXT value to publish at `<selector>._domainkey.<domain>`. The owning account key, if minted without rights, or a system key can import while the operator's sending-modes gate is open: whoever holds a copy of the key signs as every domain that publishes its public half. The key is checked before anything is stored. It must be an unencrypted RSA key of 1024 to 4096 bits with public exponent 3, 17, 37 or 65537. Its private exponent and prime separation must meet smtp-out's signing requirements, its parts must agree, and a test signature must verify. It is stored encrypted in one normal form whichever PEM form was sent, and no response ever returns it. A key cannot be changed: to rotate, import a new key. An account holds at most 50 keys.",
+        "operationId": "post_AccountDkimKeyCreate",
+        "parameters": [
+          {
+            "description": "Account ULID identifier",
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "description": "Account ULID identifier",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "privateKey": {
+                    "description": "The RSA private key as unencrypted PEM text, in either form OpenSSL writes (`BEGIN PRIVATE KEY` or `BEGIN RSA PRIVATE KEY`), 1024 to 4096 bits. Stored encrypted and never returned.",
+                    "maxLength": 16384,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "selector": {
+                    "description": "The key's DKIM selector: one DNS label of letters, digits and hyphens, at most 63 characters, neither starting nor ending with a hyphen. Stored in lowercase. `oe1` and `oe2` are the platform's own selectors and are refused. Several keys may share a selector name.",
+                    "maxLength": 63,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "selector",
+                  "privateKey"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDkimKey"
+                }
+              }
+            },
+            "description": "The key as stored"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOrValidation"
+                }
+              }
+            },
+            "description": "validation_failed; dkim_selector_reserved (`oe1` and `oe2` are the platform's own selectors); or invalid_dkim_key, whose `reason` says why the key cannot be stored: not_pem, not_private_key, encrypted, not_rsa, key_size (outside 1024 to 4096 bits), malformed_key, unsupported_key (another key type or RSA parameters outside smtp-out's signing requirements) or inconsistent_key (its parts do not agree, or it does not sign)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns sending_modes_disabled when the operator gate is closed. Returns account_deleted when the account key belongs to an account scheduled for deletion. Returns credential_rights (`required: unrestricted`) for any key minted with rights, an empty list included, before the account is read."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Account not found or not accessible to this principal"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns account_deleted if the write encounters a deleted or purged account. Returns dkim_key_limit_reached, with the `limit`, when the account already holds that many keys; delete one first. Nothing is stored."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "too_large: JSON request body exceeds 1 MiB or 500,000 values (object keys included), checked before parsing"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "dkim_not_configured: the deployment has no usable key to encrypt account keys with. Nothing is stored; a retry after it is configured succeeds. Or temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Import an account DKIM key",
+        "tags": [
+          "Domains"
+        ],
+        "x-max-json-body-bytes": 1048576
+      },
+      "get": {
+        "description": "The account's DKIM keys, oldest first, each with the TXT value to publish; never any private material. Unpaginated: an account holds at most 50 keys (an import past that answers dkim_key_limit_reached). Allowed whether or not the account's sending modes are open.",
+        "operationId": "get_AccountDkimKeyList",
+        "parameters": [
+          {
+            "description": "Account ULID identifier",
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "description": "Account ULID identifier",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "dkimKeys": {
+                      "items": {
+                        "$ref": "#/components/schemas/AccountDkimKey"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "dkimKeys"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The account's keys"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns account_deleted when the account key belongs to an account scheduled for deletion."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Account not found or not accessible to this principal"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List account DKIM keys",
+        "tags": [
+          "Domains"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/dkim-keys/{dkimKeyId}": {
+      "get": {
+        "description": "One of the account's DKIM keys, with the TXT value to publish; never any private material. Allowed whether or not the account's sending modes are open.",
+        "operationId": "get_AccountDkimKeyGet",
+        "parameters": [
+          {
+            "description": "Account ULID identifier",
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "description": "Account ULID identifier",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Account DKIM key ULID",
+            "in": "path",
+            "name": "dkimKeyId",
+            "required": true,
+            "schema": {
+              "description": "Account DKIM key ULID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDkimKey"
+                }
+              }
+            },
+            "description": "The key"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns account_deleted when the account key belongs to an account scheduled for deletion."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "not_found: the account or the key does not exist, or is not accessible to this principal"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get an account DKIM key",
+        "tags": [
+          "Domains"
+        ]
+      },
+      "delete": {
+        "description": "Deletes a key no domain names. Allowed whether or not the account's sending modes are open. A key a domain names, in any state, is refused with dkim_key_in_use and stays. A key a domain has just moved off deletes at once, but relays can read the domain's old mode for a few minutes more and, finding its key gone, relay that mail unsigned: wait ten minutes after the move. No route returns the private key, so nothing the API served can bring a deleted one back: a key minted with rights may not delete one, whatever rights it holds.",
+        "operationId": "delete_AccountDkimKeyDelete",
+        "parameters": [
+          {
+            "description": "Account ULID identifier",
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "description": "Account ULID identifier",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Account DKIM key ULID",
+            "in": "path",
+            "name": "dkimKeyId",
+            "required": true,
+            "schema": {
+              "description": "Account DKIM key ULID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResult"
+                }
+              }
+            },
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns account_deleted when the account key belongs to an account scheduled for deletion. Returns credential_rights (`required: unrestricted`) for any key minted with rights, an empty list included, before the key is read."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "not_found: the account or the key does not exist (or was already deleted), or is not accessible to this principal"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "dkim_key_in_use: a domain names this key. Nothing is deleted, and `domains` counts the domains that name it"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Delete an account DKIM key",
+        "tags": [
+          "Domains"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/selector-sets": {
+      "post": {
+        "description": "Makes a selector set: two selector names a reseller's customers already publish, each paired with one of the platform's own DKIM selectors (`oe1`, `oe2`), and the reseller's hostname (`target`) that holds the records they point at. A domain on the set (`dkim: {selectorSet}`) is signed with the platform's active key under the alias paired with that key's selector, so a platform key rotation moves the domain to the other alias with no change to its DNS. Each alias of such a domain is a CNAME at `<alias>._domainkey.<domain>` to `<alias>._domainkey.<target>`, which the reseller points at the platform's DKIM name for the paired selector. The target is at most 178 characters so that `<alias>._domainkey.<target>` always fits in a DNS name's 253. The owning account key, if minted without rights, or a system key can make one while the operator's sending-modes gate is open. A set cannot be changed: to change one, make a new set and move each domain onto it. Two sets may hold the same target and aliases. An account holds at most 50 sets.",
+        "operationId": "post_AccountSelectorSetCreate",
+        "parameters": [
+          {
+            "description": "Account ULID identifier",
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "description": "Account ULID identifier",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "aliases": {
+                    "additionalProperties": false,
+                    "description": "The two selector names, keyed by the platform selector each is paired with. Each is one DNS label of letters, digits and hyphens, at most 63 characters, neither starting nor ending with a hyphen. Stored in lowercase. `oe1` and `oe2` are the platform's own selectors and are refused, as are two aliases equal once lowercased.",
+                    "properties": {
+                      "oe1": {
+                        "description": "The selector name paired with the platform selector `oe1`: the domain signs under it while `oe1` is the platform's active key",
+                        "maxLength": 63,
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$",
+                        "type": "string"
+                      },
+                      "oe2": {
+                        "description": "The selector name paired with the platform selector `oe2`: the domain signs under it while `oe2` is the platform's active key",
+                        "maxLength": 63,
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "oe1",
+                      "oe2"
+                    ],
+                    "type": "object"
+                  },
+                  "target": {
+                    "description": "The reseller's hostname that holds the alias records: each alias of a domain on the set is published as a CNAME to `<alias>._domainkey.<target>`, which the reseller points at the platform's DKIM name for the paired selector. A hostname of at least two labels, each one DNS label of letters, digits and hyphens, the last not all digits (an IPv4 address is refused), at most 178 characters, so that `<alias>._domainkey.<target>` always fits in a DNS name's 253. Stored in lowercase with no trailing dot.",
+                    "maxLength": 179,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target",
+                  "aliases"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSelectorSet"
+                }
+              }
+            },
+            "description": "The set as stored"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOrValidation"
+                }
+              }
+            },
+            "description": "validation_failed: the target is not a hostname of at least two labels within the length, an alias is not one DNS label, an alias is `oe1` or `oe2` in any case, the two aliases are equal once lowercased, or the body names a field other than `target` and `aliases` (or an alias other than `oe1` and `oe2`). Answered before the account is read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns sending_modes_disabled when the operator gate is closed. Returns account_deleted when the account key belongs to an account scheduled for deletion. Returns credential_rights (`required: unrestricted`) for any key minted with rights, an empty list included, before the account is read."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Account not found or not accessible to this principal"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns account_deleted if the write encounters a deleted or purged account. Returns selector_set_limit_reached, with the `limit`, when the account already holds that many sets; delete one first. Nothing is stored."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "too_large: JSON request body exceeds 1 MiB or 500,000 values (object keys included), checked before parsing"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Make an account selector set",
+        "tags": [
+          "Domains"
+        ],
+        "x-max-json-body-bytes": 1048576
+      },
+      "get": {
+        "description": "The account's selector sets, oldest first. Unpaginated: an account holds at most 50 sets (making one past that answers selector_set_limit_reached). Allowed whether or not the account's sending modes are open.",
+        "operationId": "get_AccountSelectorSetList",
+        "parameters": [
+          {
+            "description": "Account ULID identifier",
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "description": "Account ULID identifier",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "selectorSets": {
+                      "items": {
+                        "$ref": "#/components/schemas/AccountSelectorSet"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "selectorSets"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The account's selector sets"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns account_deleted when the account key belongs to an account scheduled for deletion."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Account not found or not accessible to this principal"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List account selector sets",
+        "tags": [
+          "Domains"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/selector-sets/{selectorSetId}": {
+      "get": {
+        "description": "One of the account's selector sets. Allowed whether or not the account's sending modes are open.",
+        "operationId": "get_AccountSelectorSetGet",
+        "parameters": [
+          {
+            "description": "Account ULID identifier",
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "description": "Account ULID identifier",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Account selector set ULID",
+            "in": "path",
+            "name": "selectorSetId",
+            "required": true,
+            "schema": {
+              "description": "Account selector set ULID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSelectorSet"
+                }
+              }
+            },
+            "description": "The selector set"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns account_deleted when the account key belongs to an account scheduled for deletion."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "not_found: the account or the set does not exist, or is not accessible to this principal"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get an account selector set",
+        "tags": [
+          "Domains"
+        ]
+      },
+      "delete": {
+        "description": "Deletes a selector set no domain names. Allowed whether or not the account's sending modes are open. A set a domain names, in any state, is refused with selector_set_in_use and stays. A set a domain has just moved off deletes at once, but relays can read the domain's old mode for a few minutes more and, finding its set gone, relay that mail unsigned: wait ten minutes after the move. A key minted with rights may not delete one, whatever rights it holds.",
+        "operationId": "delete_AccountSelectorSetDelete",
+        "parameters": [
+          {
+            "description": "Account ULID identifier",
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "description": "Account ULID identifier",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Account selector set ULID",
+            "in": "path",
+            "name": "selectorSetId",
+            "required": true,
+            "schema": {
+              "description": "Account selector set ULID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResult"
+                }
+              }
+            },
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: the bearer credential is missing, malformed, expired, or revoked. Carries a `WWW-Authenticate: Bearer` challenge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Returns account_deleted when the account key belongs to an account scheduled for deletion. Returns credential_rights (`required: unrestricted`) for any key minted with rights, an empty list included, before the set is read."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "not_found: the account or the set does not exist (or was already deleted), or is not accessible to this principal"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "selector_set_in_use: a domain names this set. Nothing is deleted, and `domains` counts the domains that name it"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "temporary_failure: the platform's storage could not answer just now; retry after the Retry-After window. Any operation can answer this. A write that got it may have been applied, so retry it with the same idempotency key where it takes one, or read the state back first (see Transient failures in the API description)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying, when the wait is known",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Delete an account selector set",
         "tags": [
           "Domains"
         ]
@@ -50539,7 +52212,7 @@
                         "$ref": "#/components/schemas/MailAddress"
                       },
                       {
-                        "description": "Sender email address (must belong to this mailbox). Required, but for a `slot`, whose sender defaults to the mailbox's own address"
+                        "description": "Sender email address. It must route to this mailbox: one of its own addresses (with a `+tag` where its domain allows one, or spelled on an alias domain), a group address whose persona is this mailbox, or any address a catch-all or other pattern on a sending domain delivers here. A domain-scoped API key may use only addresses on its own domains. `GET /mailboxes/{mailboxId}/send-as` lists them, a catch-all as `*@domain`, and `POST /mailboxes/{mailboxId}/send-as/check` checks one. Required, but for a `slot`, whose sender defaults to the mailbox's own address"
                       }
                     ]
                   },

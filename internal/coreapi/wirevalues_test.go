@@ -79,6 +79,19 @@ func TestCoreWireValuesRoundTrip(t *testing.T) {
 		{"ScheduledLegResult policy", &ScheduledLegResult{}, `{"status":"recipient_not_permitted",` +
 			`"source":"address_list","list":"block","pattern":"*@*"}`},
 		{"Suppression accountId", &Suppression{}, `{"reason":"complaint","accountId":"01JACCOUNT"}`},
+		// Core 6efffe1a2 (core#1068 sending modes): the domain's two modes, the
+		// account's gate and include, the selector-set alias's platform name,
+		// and the password's stored hash format. dkim is a union of a string
+		// and two objects, and all three arms come back out as core sent them.
+		{"Domain modes default", &Domain{}, `{"bounce":"default","dkim":"default"}`},
+		{"Domain dkim key", &Domain{}, `{"bounce":"sender","dkim":{"key":"01JKEY0000000000000000000A"}}`},
+		{"Domain dkim selectorSet", &Domain{}, `{"dkim":{"selectorSet":"01JSET0000000000000000000A"}}`},
+		{"Account sending modes", &Account{}, `{"sendingModes":true,"spfInclude":"spf.example.net"}`},
+		{"Account spfInclude null", &Account{}, `{"sendingModes":false,"spfInclude":null}`},
+		{"DNSRecordCheck reaches", &DNSRecordCheck{}, `{"kind":"dkim","type":"CNAME",` +
+			`"name":"gm1._domainkey.example.com","value":"gm1._domainkey.example.net",` +
+			`"reaches":"oe1.dkim.example.org","found":["gm1._domainkey.example.net"],"ok":false}`},
+		{"Credential hashScheme", &Credential{}, `{"hashScheme":"imported:bcrypt"}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
