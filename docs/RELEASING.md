@@ -1,18 +1,46 @@
 # Releasing
 
 ```
-make release VERSION=v0.9.0
+make prepare VERSION=v0.9.0   # the waiting notes become v0.9.0: merge releases.json in a pull request
+make release VERSION=v0.9.0   # check, tag, watch, verify
+make publish VERSION=v0.9.0   # once it is out: merge releases.json again
 ```
 
 That is the whole procedure. Everything below is why it has the shape it does —
 read it if the release fails, or before changing it.
+
+## The notes
+
+`releases.json` is the CLI's release state: the notes of the changes merged
+and not yet released (`unreleased`), and every version, newest first, with
+its notes and the day it went out (`published`, null while it waits). It is
+the shape every OpenEmail app and tool keeps (the openemail repo's
+`docs/RELEASES.md`, the one place for versions and release notes), and the
+openemail website copies it to write the docs' Releases page from its
+published versions alone.
+
+- **Every change writes its note** in `unreleased`, in the same pull
+  request (AGENTS.md, "Release notes").
+- **`make prepare`** makes the waiting notes the version, before the tag.
+  More merged before the release: prepare the same version again.
+- **`release.sh` refuses a tag** whose version waits in `releases.json` with
+  no notes, or with notes waiting outside it.
+- **The workflow writes the GitHub release** from the version's notes
+  (`scripts/release-state.sh notes`), in place of goreleaser's list of
+  commit subjects.
+- **`make publish`** marks the version out once its tag is on origin. Then
+  the openemail website copies `releases.json` with `docs/reference.json` at
+  the release's commit, and its next release shows them.
+- **CI checks the file** on every pull request (`scripts/release-state.sh
+  check`).
 
 ## What runs
 
 `scripts/release.sh` refuses, tags, watches, then verifies:
 
 1. **Refuses** unless you are on `main`, the tree is clean, local matches
-   `origin/main`, the tag is unused, and CI is green **for this exact commit**.
+   `origin/main`, the tag is unused, `releases.json` holds the version's notes
+   with nothing waiting outside them, and CI is green **for this exact commit**.
 2. **Tags** annotated and pushes, which is the only trigger the release workflow
    has (`on: push: tags: v*`).
 3. **Watches** the workflow and fails loudly if it does.
@@ -20,7 +48,7 @@ read it if the release fails, or before changing it.
    reports the new version, and one real asset's SHA-256 matches the formula.
 
 `goreleaser` does the publishing: cross-compiled binaries, shell completions,
-deb/rpm, the GitHub release with a changelog generated from commit subjects, and
+deb/rpm, the GitHub release with the version's notes from `releases.json`, and
 the Homebrew formula pushed to `Open-Email/homebrew-tap`.
 
 ## Why each check exists
@@ -92,7 +120,9 @@ builds report `0.1.0-dev`.
 Every release raises the minor, a fix as a feature, and never the patch:
 `v0.8.0`, then `v0.9.0`, never `v0.8.1` (openemail's rule for every release,
 Benjamin's call of 2026-12-11, Open-Email/openemail#1436). The tags made before
-it keep their patches (`v0.7.1`).
+it keep their patches (`v0.7.1`). A breaking change raises the minor too while
+the CLI is at 0.x; its 1.0.0 is a person's call (the openemail repo's
+`docs/RELEASES.md`, "The version number").
 
 ## Dry run
 

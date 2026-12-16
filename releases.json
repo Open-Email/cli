@@ -1,0 +1,192 @@
+{
+  "name": "cli",
+  "unreleased": [
+    {
+      "kind": "new",
+      "text": "`domains create --mx-host <hostname>` and `domains update --mx-host <hostname>` point a domain's MX at a vanity MX hostname another domain of the account claims, so one MX name serves many domains; `domains update --clear-mx-host` takes it off. When every MX record of the domain names that hostname, it proves control without a TXT record.",
+      "ref": "Open-Email/cli#90"
+    },
+    {
+      "kind": "new",
+      "text": "`domains get` shows a domain's MX host, and `domains list` an MX HOST column: where to look before releasing a hostname a domain still names.",
+      "ref": "Open-Email/cli#90"
+    },
+    {
+      "kind": "changed",
+      "text": "A refusal around a shared MX hostname (`mx_host_unavailable`, `alias_mx_host_exclusive`, `domain_has_mx_hostname`, `domain_uses_mx_host`, `hostname_in_use`) says what to do next and names the refused domain.",
+      "ref": "Open-Email/cli#90"
+    },
+    {
+      "kind": "changed",
+      "text": "The commands' help speaks of OpenEmail's MX and the addresses OpenEmail hosts, as the docs written from it do.",
+      "ref": "Open-Email/cli#88"
+    },
+    {
+      "kind": "fixed",
+      "text": "`domains events --json` keeps the window the API answers with (`from` and `to`), so a page read with `--cursor` keeps its bounds.",
+      "ref": "Open-Email/cli#84"
+    }
+  ],
+  "versions": [
+    {
+      "version": "0.8.0",
+      "published": "2026-12-01",
+      "notes": [
+        {
+          "kind": "new",
+          "text": "`--json` output carries fields the API sends that the CLI used to drop: bytes in and out on traffic, the addresses and domains created in send usage, an account's `verifiedRecipientsOnly` and an invitation's `allDay`."
+        },
+        {
+          "kind": "changed",
+          "text": "`domains create --itip` is on by default, as the API is for new domains; `--itip=false` turns it off. With it off, calendar apps such as Apple Calendar cannot invite anyone on that domain."
+        },
+        {
+          "kind": "changed",
+          "text": "A pickup run started too soon says the wait the API gives, such as \"please wait 45 seconds\"."
+        },
+        {
+          "kind": "fixed",
+          "text": "All-day calendar invitations show their date, such as `2026-11-26 (all day)`, in `calendars invitations show` and in `openemail ui`. West of UTC they showed the wrong day; a multi-day event now shows its first and last day."
+        }
+      ]
+    },
+    {
+      "version": "0.7.1",
+      "published": "2026-10-27",
+      "notes": [
+        {
+          "kind": "fixed",
+          "text": "`identities get` says \"usage unavailable just now; retry later\" when the API could not read a mailbox's usage in time, where it showed zero messages."
+        },
+        {
+          "kind": "fixed",
+          "text": "With `--json`, such a mailbox's counts stay absent, as the API sent them, instead of appearing as zeros."
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "published": "2026-10-21",
+      "notes": [
+        {
+          "kind": "new",
+          "text": "`accounts get` shows every limit of an account: its hourly and daily send caps, its daily receive allowance, its forwarding per domain, and the send caps its mailboxes take when they have none of their own."
+        },
+        {
+          "kind": "new",
+          "text": "`accounts update` sets each of those limits to a number, `unlimited` or `default`. Changing them takes an operator's key."
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "published": "2026-10-19",
+      "notes": [
+        {
+          "kind": "breaking",
+          "text": "`objects get` and `objects put` take `--jscalendar` or `--jscontact` for the editable document, and `--json` now prints the full response, as on every other command. A script that used `--json` for the document needs the new flags."
+        },
+        {
+          "kind": "new",
+          "text": "`mailboxes create --ephemeral` makes a mailbox whose deletion is permanent, with no 7-day undo."
+        },
+        {
+          "kind": "new",
+          "text": "`openemail ui` adds a Senders screen for an account key: the blocked and allowed senders the web console edits."
+        },
+        {
+          "kind": "changed",
+          "text": "`openemail --help` sorts the commands into six groups, and the flags are more uniform: `-f` for `--file`, `-y` for `--yes`, `-` for standard input, and shell completion for flags with fixed choices."
+        },
+        {
+          "kind": "changed",
+          "text": "Signing in is stricter: a stored key is never sent to another `--api-url`, signing in again revokes the key the CLI made before, and `keys revoke` warns before revoking the key in use."
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "published": "2026-10-13",
+      "notes": [
+        {
+          "kind": "breaking",
+          "text": "`mailboxes create --pim-only` is now `--without-address`, and the CLI then prints the `credentials create` step that gives the mailbox a login."
+        },
+        {
+          "kind": "new",
+          "text": "`mailboxes suspend` and `mailboxes resume` suspend a mailbox and lift the suspension; `--wait` waits until the change is enforced. `mailboxes list` adds a SUSPENDED column and a `--suspended` filter."
+        },
+        {
+          "kind": "new",
+          "text": "`watch` and `openemail ui` get calendar and contact events on a stream of their own."
+        },
+        {
+          "kind": "changed",
+          "text": "A calendar-only mailbox shows \"No mail store\" in `mailboxes get`, and mail commands say it has no mail instead of answering not found."
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "published": "2026-10-06",
+      "notes": [
+        {
+          "kind": "new",
+          "text": "`mailboxes create --pim-only` makes a mailbox with calendars and contacts and no email address (`--without-address` from 0.5.0). Otherwise `--address` is required."
+        },
+        {
+          "kind": "new",
+          "text": "The new-mailbox form in `openemail ui` has a matching switch."
+        },
+        {
+          "kind": "new",
+          "text": "Account and mailbox views show the day of the last client activity, when the API reports it."
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "published": "2026-10-01",
+      "notes": [
+        {
+          "kind": "new",
+          "text": "`templates` commands for templated mail: `list`, `get`, `create`, `update` and `delete`, a copy per language, `render` to preview, and `send` to one recipient or many."
+        },
+        {
+          "kind": "new",
+          "text": "`messages unjunk` returns messages from Junk to where they were filed, and `labels rename --with-children` renames a label with the labels under it."
+        },
+        {
+          "kind": "new",
+          "text": "`lists add` and `lists import` take `--expires`, and `lists show` and `do-not-send list` show each entry's expiry, hit count and last hit."
+        },
+        {
+          "kind": "changed",
+          "text": "Arguments are checked before any request is sent, and a not-found error says how to list what exists."
+        }
+      ]
+    },
+    {
+      "version": "0.2.5",
+      "published": "2026-09-10",
+      "notes": [
+        {
+          "kind": "new",
+          "text": "Domain-scoped API keys: `keys create --domain <name>` makes a key that reaches only those domains and their mailboxes, and `keys list` and `whoami` show the scope."
+        },
+        {
+          "kind": "new",
+          "text": "Search by meaning: `search \"<words>\" --mode hybrid` (words and meaning) or `--mode semantic` (meaning alone)."
+        },
+        {
+          "kind": "new",
+          "text": "`mailboxes update --semantic true` turns meaning search on for a mailbox, `--semantic-floor` sets how far back it reaches, and `--semantic false` deletes the mailbox's index."
+        },
+        {
+          "kind": "changed",
+          "text": "When meaning search is refused, the error says whether the account or the mailbox has to turn it on."
+        }
+      ]
+    }
+  ]
+}

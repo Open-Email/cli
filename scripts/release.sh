@@ -63,6 +63,12 @@ if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null \
 fi
 ok "$VERSION is unused"
 
+# The release says what it carries: its notes are releases.json's, made from
+# the waiting notes by `make prepare` and merged before this runs, and no note
+# waits outside them. The workflow makes the GitHub release of them.
+./scripts/release-state.sh ready "$VERSION" || die "prepare the notes first: make prepare VERSION=$VERSION, then merge releases.json"
+ok "its notes are in releases.json"
+
 # The check that would have stopped v0.2.0 being cut from a broken tree. Matched
 # on the SHA, not just "the latest run", so a green run for an OLDER commit
 # cannot vouch for this one.
@@ -143,3 +149,5 @@ ok "checksum matches for $asset"
 say "$VERSION is live"
 echo "  brew upgrade open-email/tap/openemail"
 echo "  https://github.com/${REPO}/releases/tag/${VERSION}"
+echo
+echo "  Next: make publish VERSION=${VERSION}, and merge releases.json: the docs show a version once it says it is out."
