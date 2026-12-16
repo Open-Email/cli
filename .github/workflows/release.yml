@@ -48,11 +48,16 @@ jobs:
         with:
           go-version: "1.25"
           check-latest: true
+      # The release's notes: the version's in releases.json, written by
+      # `make prepare` before the tag (scripts/release.sh refuses a tag
+      # without them), in place of goreleaser's list of commit subjects.
+      - name: the release's notes
+        run: ./scripts/release-state.sh notes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
       - uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --clean
+          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # PAT with contents:write on Open-Email/homebrew-tap, for the brew formula push.
