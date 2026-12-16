@@ -120,12 +120,15 @@ and not a published CLI.
 needs bumping — `openemail version` reports whatever was tagged. Untagged local
 builds report `0.1.0-dev`.
 
-Every release raises the minor, a fix as a feature, and never the patch:
-`v0.8.0`, then `v0.9.0`, never `v0.8.1` (openemail's rule for every release,
-Benjamin's call of 2026-12-11, Open-Email/openemail#1436). The tags made before
-it keep their patches (`v0.7.1`). A breaking change raises the minor too while
-the CLI is at 0.x; its 1.0.0 is a person's call (the openemail repo's
-`docs/RELEASES.md`, "The version number").
+The version follows Semantic Versioning, worked out from the notes waiting in
+`releases.json`: `make next` says it, `make prepare` writes it, and nobody types
+it. A `breaking` note raises the major, a `new` or `changed` one the minor,
+`fixed` notes alone the patch, and the release takes the highest raise any of
+its notes asks for. While the CLI is at 0.x a breaking change raises the minor:
+its 1.0.0 is a person's call. The rule is the openemail repo's
+`docs/RELEASES.md`, "The version number", the one place for it (Benjamin's call
+of 2026-12-16, Open-Email/openemail#1625). The tags made before it keep their
+numbers (`v0.7.1`).
 
 ## Dry run
 
