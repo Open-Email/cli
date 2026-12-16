@@ -1,8 +1,8 @@
 # Releasing
 
 ```
-make prepare VERSION=v0.9.0   # the waiting notes become v0.9.0: merge releases.json in a pull request
-make release VERSION=v0.9.0   # check, tag, watch, verify
+make prepare                  # the waiting notes become the version they ask for (make next says it): merge releases.json in a pull request
+make release                  # the version waiting in releases.json: check, tag, watch, verify
 make publish VERSION=v0.9.0   # once it is out: merge releases.json again
 ```
 
@@ -21,8 +21,11 @@ published versions alone.
 
 - **Every change writes its note** in `unreleased`, in the same pull
   request (AGENTS.md, "Release notes").
-- **`make prepare`** makes the waiting notes the version, before the tag.
-  More merged before the release: prepare the same version again.
+- **`make prepare`** makes the waiting notes the version they ask for
+  ("Versioning", below), before the tag: nobody types the number, and a
+  `VERSION=` lower than the notes ask for is refused. More merged before
+  the release: prepare again, and they join the version on its way,
+  raising it when they ask for more.
 - **`release.sh` refuses a tag** whose version waits in `releases.json` with
   no notes, or with notes waiting outside it.
 - **The workflow writes the GitHub release** from the version's notes

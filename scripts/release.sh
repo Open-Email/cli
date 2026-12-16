@@ -12,7 +12,7 @@
 # So this refuses before it tags, and verifies after it publishes. The checks
 # are the point; the tagging is three lines.
 #
-# Usage:  scripts/release.sh v0.2.1  [-m "optional tag message"]
+# Usage:  scripts/release.sh [v0.2.1]  [-m "optional tag message"]   (the version waiting in releases.json when none is given)
 set -euo pipefail
 
 REPO="Open-Email/cli"
@@ -24,8 +24,10 @@ ok()  { printf '\033[32m✓\033[0m %s\n' "$*"; }
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
 VERSION="${1:-}"
-[ -n "$VERSION" ] || die "usage: $0 vX.Y.Z [-m message]"
-shift
+# With no version given, the one waiting for its release in releases.json,
+# which make prepare worked out from the notes (docs/RELEASING.md).
+case "$VERSION" in -*|"") VERSION="$(./scripts/release-state.sh waiting)" ;; *) shift ;; esac
+[ -n "$VERSION" ] || die "no version waits in releases.json: make prepare first (usage: $0 [vX.Y.Z] [-m message])"
 MESSAGE=""
 while [ $# -gt 0 ]; do
   case "$1" in
