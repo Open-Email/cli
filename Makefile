@@ -16,7 +16,7 @@ export OPENEMAIL_API_URL
 # passes `.core`).
 CORE_DIR ?= ../core
 
-.PHONY: build install test vet fmt lint tidy clean snapshot prepare publish release sync-spec sync-spec-check integration live completions reference help
+.PHONY: build install test vet fmt lint tidy clean snapshot next prepare publish release sync-spec sync-spec-check integration live completions reference help
 
 build: ## Build the binary into ./bin
 	go build -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/openemail
@@ -44,16 +44,17 @@ clean: ## Remove build artifacts
 snapshot: ## Dry-run a full goreleaser build (needs goreleaser installed)
 	goreleaser release --snapshot --clean
 
-prepare: ## Make the waiting notes the next version, before a release: make prepare VERSION=v0.9.0
-	@test -n "$(VERSION)" || { echo "usage: make prepare VERSION=vX.Y.Z"; exit 1; }
+next: ## The version the waiting notes ask for (Semantic Versioning, from their kinds)
+	./scripts/release-state.sh next
+
+prepare: ## Make the waiting notes the next version, before a release: make prepare [VERSION=v0.9.0] (worked out from the notes when not given)
 	./scripts/release-state.sh prepare $(VERSION)
 
 publish: ## Mark a release out once its tag is on origin: make publish VERSION=v0.9.0
 	@test -n "$(VERSION)" || { echo "usage: make publish VERSION=vX.Y.Z"; exit 1; }
 	./scripts/release-state.sh publish $(VERSION)
 
-release: ## Cut a release, raising the minor: make release VERSION=v0.9.0 [MESSAGE="..."]
-	@test -n "$(VERSION)" || { echo "usage: make release VERSION=vX.Y.Z [MESSAGE=\"...\"]"; exit 1; }
+release: ## Cut the release waiting in releases.json: make release [VERSION=v0.9.0] [MESSAGE="..."]
 	./scripts/release.sh $(VERSION) $(if $(MESSAGE),-m "$(MESSAGE)")
 
 sync-spec: ## Refresh the vendored openapi.snapshot.json from core ($(CORE_DIR); run `npm run spec` there first)

@@ -11,7 +11,10 @@
 # published versions, so a version shows there only once it is out.
 #
 #   scripts/release-state.sh check              the file is a release state: run by CI
-#   scripts/release-state.sh prepare v0.9.0     the waiting notes made v0.9.0, before `make release`
+#   scripts/release-state.sh next               the version the notes ask for (SemVer, from their kinds)
+#   scripts/release-state.sh waiting            the version waiting for its release, if one is
+#   scripts/release-state.sh prepare [v0.9.0]   the waiting notes made the next version (the one `next` says
+#                                               when none is given), before `make release`
 #   scripts/release-state.sh ready v0.9.0       v0.9.0 waits with its notes and nothing waits outside it: release.sh asks
 #   scripts/release-state.sh notes v0.9.0       its notes as Markdown: the release workflow's GitHub release
 #   scripts/release-state.sh publish v0.9.0 [2026-12-18]
@@ -79,9 +82,41 @@ problems() {
   ' "$STATE"
 }
 
+# The version the notes ask for, Semantic Versioning read off their kinds
+# (docs/RELEASING.md, "Versioning"; the openemail repo's docs/RELEASES.md,
+# "The version number"): the version waiting for its release, raised if the
+# notes now ask for more, else the newest published one raised. Any
+# `breaking` raises the major (the minor while at 0.x), any `new` or
+# `changed` the minor, `fixed` alone the patch; the highest raise wins, and
+# a raised part resets the ones after it.
+next_version() {
+  jq -r '
+    def parts: split(".") | map(tonumber);
+    def raise($after; $notes):
+      ($after | parts) as [$major, $minor, $patch]
+      | ($notes | map(.kind)) as $kinds
+      | if ($kinds | index("breaking")) and $major > 0 then "\($major + 1).0.0"
+        elif ($kinds | index("breaking")) or ($kinds | index("new")) or ($kinds | index("changed")) then "\($major).\($minor + 1).0"
+        else "\($major).\($minor).\($patch + 1)" end;
+    (first(.versions[] | select(.published != null) | .version) // "0.0.0") as $out
+    | if (.versions | length) > 0 and .versions[0].published == null then
+        (raise($out; .versions[0].notes + .unreleased)) as $raised
+        | if ($raised | parts) > (.versions[0].version | parts) then $raised else .versions[0].version end
+      else raise($out; .unreleased) end
+  ' "$STATE"
+}
+
 cmd="${1:-}"
 shift || true
 case "$cmd" in
+  next)
+    [ "$(jq '.unreleased | length' "$STATE")" -gt 0 ] || jq -e '.versions[0].published == null' "$STATE" >/dev/null \
+      || die "no note waits and no version waits: there is nothing to release"
+    printf 'v%s\n' "$(next_version)"
+    ;;
+  waiting)
+    jq -r 'if (.versions | length) > 0 and .versions[0].published == null then "v" + .versions[0].version else empty end' "$STATE"
+    ;;
   check)
     found=$(problems)
     [ -z "$found" ] || die "releases.json is no release state:
@@ -89,14 +124,21 @@ $found"
     ok "releases.json is a release state"
     ;;
   prepare)
-    num=$(number "${1:-}")
     [ -z "$(problems)" ] || die "releases.json has problems: scripts/release-state.sh check"
     [ "$(jq '.unreleased | length' "$STATE")" -gt 0 ] || die "no note waits: there is nothing to release"
+    asked=$(next_version)
+    num=$(number "${1:-v$asked}")
+    [ "$(printf '%s\n%s\n' "$asked" "$num" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$asked" ] \
+      || die "v$num is lower than the notes ask for (v$asked): a release takes the highest raise any of its notes asks for"
     waiting=$(jq -r 'if (.versions | length) > 0 and .versions[0].published == null then .versions[0].version else "" end' "$STATE")
     if [ -n "$waiting" ]; then
-      [ "$waiting" = "$num" ] || die "$waiting waits for its release: prepare v$waiting, or publish it first"
-      rewrite '.versions[0].notes += .unreleased | .unreleased = []'
-      ok "the waiting notes joined v$num, still waiting for its release"
+      # A version on its way whose tag is out is published first: its notes are told.
+      if git ls-remote --exit-code --tags origin "refs/tags/v$waiting" >/dev/null 2>&1; then
+        die "v$waiting is out: make publish VERSION=v$waiting first, then prepare the next"
+      fi
+      # The notes join it, and raise it when they ask for more (a patch becomes a minor when a new thing joins it).
+      rewrite --arg v "$num" '.versions[0].version = $v | .versions[0].notes += .unreleased | .unreleased = []'
+      ok "the waiting notes joined the version on its way, now v$num, still waiting for its release"
     else
       newest=$(jq -r '.versions[0].version // "0.0.0"' "$STATE")
       [ "$(printf '%s\n%s\n' "$newest" "$num" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$num" ] && [ "$newest" != "$num" ] \
