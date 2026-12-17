@@ -3,6 +3,11 @@
   "unreleased": [
     {
       "kind": "new",
+      "text": "`routes create --type group --archive=false` makes a group that delivers to its members without its persona keeping a copy of each message, and `routes update --archive=false` or `--archive` changes an existing group. `routes get`, `routes list --type group` and the Groups screen in `openemail ui` show the setting, and `--json` carries `archive` on group routes. A server without the switch makes the command fail, with either value, instead of reporting a setting it ignored.",
+      "ref": "Open-Email/cli#103"
+    },
+    {
+      "kind": "new",
       "text": "`accounts update --sending-modes` lets an operator enable custom sending modes. Account owners can use `accounts spf-include`, `accounts dkim-keys`, `accounts selector-sets`, and `accounts sending-health` to configure and check their sending DNS.",
       "ref": "Open-Email/cli#91"
     },

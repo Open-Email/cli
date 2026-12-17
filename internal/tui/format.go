@@ -130,6 +130,19 @@ func accountActivityOr(account coreapi.Account) string {
 	return *account.ActivityDay.Day + " UTC"
 }
 
+// archiveLabel renders a group's archive switch (core#1143). Off reads "no",
+// never the dash yn gives false, because off is the setting worth seeing; the
+// dash is left for a switch core did not report (a core that predates it).
+func archiveLabel(p *bool) string {
+	switch {
+	case p == nil:
+		return orDash("")
+	case *p:
+		return "yes"
+	}
+	return "no"
+}
+
 func yn(b bool) string {
 	if b {
 		return "yes"

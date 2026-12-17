@@ -487,6 +487,8 @@ func routeFormPane(ctx context.Context, ui *Options, existing *coreapi.Route, lo
 		typ                     = "mailbox"
 		posting                 = "open"
 		paced                   bool
+		// The group archive switch (core#1143), on as core's default is.
+		archive = true
 	)
 	title := "New route"
 	if lockType != "" {
@@ -509,7 +511,14 @@ func routeFormPane(ctx context.Context, ui *Options, existing *coreapi.Route, lo
 		if existing.Posting != "" {
 			posting = existing.Posting
 		}
+		if existing.Archive != nil {
+			archive = *existing.Archive
+		}
 	}
+	// The switch is offered where posting is, except on an edit whose answer
+	// did not report it (a core without the switch): the form would not know
+	// what it was changing.
+	offerArchive := existing == nil || (editingGroup && existing.Archive != nil)
 	build := func() *huh.Form {
 		var fields []huh.Field
 		if existing == nil {
@@ -541,6 +550,12 @@ func routeFormPane(ctx context.Context, ui *Options, existing *coreapi.Route, lo
 					Options(huh.NewOptions("open", "members")...).
 					Value(&posting))
 		}
+		if offerArchive {
+			// On create, sent only when a group turns it off; on a group
+			// edit, sent only when actually changed (see submit).
+			fields = append(fields,
+				boolField("Archive", "group only: the group's persona keeps a copy of every message the group admits; with no, the members still receive it and no copy is stored", &archive))
+		}
 		if lockType != "group" {
 			fields = append(fields,
 				huh.NewInput().Title("Webhook secret").Description(secretDesc).EchoMode(huh.EchoModePassword).Value(&secret),
@@ -563,6 +578,12 @@ func routeFormPane(ctx context.Context, ui *Options, existing *coreapi.Route, lo
 			}
 			if typ == "group" {
 				in.Posting = posting
+				// Omitted when on, so core's default applies; the client's
+				// echo check fails the submit if core ignores an off.
+				if !archive {
+					off := false
+					in.Archive = &off
+				}
 			}
 			switch field {
 			case "mailboxId":
@@ -593,6 +614,12 @@ func routeFormPane(ctx context.Context, ui *Options, existing *coreapi.Route, lo
 		// guard keeps an unprefetched caller from ever resetting the policy.
 		if editingGroup && typ == "group" && existing.Posting != "" && posting != existing.Posting {
 			patch["posting"] = posting
+		}
+		// archive on the same terms: only when changed from the prefetched
+		// value, only while the route stays a group, never when core did not
+		// report it.
+		if editingGroup && typ == "group" && existing.Archive != nil && archive != *existing.Archive {
+			patch["archive"] = archive
 		}
 		r, err := c.UpdateRoute(sctx, existing.Address, patch)
 		if err != nil {

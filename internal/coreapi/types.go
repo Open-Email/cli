@@ -352,7 +352,8 @@ type Mailbox struct {
 	// force, with a preview of what a given window would expunge.
 	RetentionDays *int64 `json:"retentionDays"`
 	// GroupAddress is set iff this identity is a group's PERSONA: the group
-	// address whose archive it keeps and which it may send as. Such an
+	// address it may send as, and whose archive it keeps while the group's
+	// archive switch is on (core#1143). Such an
 	// identity has no primary address, refuses its own DELETE (delete the
 	// group route instead) and is exempt from max_mailboxes.
 	GroupAddress *string `json:"groupAddress"`

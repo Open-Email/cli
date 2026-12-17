@@ -2412,7 +2412,7 @@
           "name": "check",
           "path": "openemail deliver check",
           "usage": "openemail deliver check --to <address> [flags]",
-          "short": "RCPT-time recipient pre-flight (200 accepted / 404 unknown / 403 receiving_disabled|sender_blocked)",
+          "short": "RCPT-time recipient pre-flight (200 accepted / 404 unknown / 403 receiving_disabled|sender_blocked|group_empty)",
           "flags": [
             {
               "name": "from",
@@ -5620,6 +5620,12 @@
           "short": "Create a route (address → mailbox | webhook | remote | group); idempotent for an identical binding, 409 only on a conflicting one",
           "flags": [
             {
+              "name": "archive",
+              "type": "bool",
+              "default": "true",
+              "usage": "group archive (on by default): the group's persona keeps a copy of every message the group admits; --archive=false delivers to the members only and stores no copy (type=group)"
+            },
+            {
               "name": "mailbox",
               "type": "string",
               "usage": "mailbox id (type=mailbox)"
@@ -5686,7 +5692,7 @@
           "aliases": [
             "ls"
           ],
-          "short": "List routes (--type group adds the enriched posting/member columns)",
+          "short": "List routes (--type group adds the enriched posting, member and archive columns)",
           "flags": [
             {
               "name": "all",
@@ -5800,8 +5806,13 @@
           "name": "update",
           "path": "openemail routes update",
           "usage": "openemail routes update <address> [flags]",
-          "short": "Update a route (--paced/--posting alone, or --type with its destination fields)",
+          "short": "Update a route (--paced/--posting/--archive alone, or --type with its destination fields)",
           "flags": [
+            {
+              "name": "archive",
+              "type": "bool",
+              "usage": "set the group archive: whether the group's persona keeps a copy of every message the group admits (groups have it on unless switched off); --archive=false stops new copies, and what the persona already holds stays (type=group)"
+            },
             {
               "name": "clear-webhook-secret",
               "type": "bool",

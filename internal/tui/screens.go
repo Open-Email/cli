@@ -344,6 +344,9 @@ func routesDesc() resourceDesc {
 			if full.Posting != "" {
 				kvs = append(kvs, kv{k: "posting", v: full.Posting})
 			}
+			if full.Archive != nil {
+				kvs = append(kvs, kv{k: "archive", v: archiveLabel(full.Archive)})
+			}
 			preview, err := memberPreviewKVs(ctx, c, r.Address, full.MemberCount)
 			if err != nil {
 				return nil, err
@@ -388,6 +391,7 @@ func groupsDesc() resourceDesc {
 			{title: "ADDRESS", flex: true},
 			{title: "POSTING", width: 8},
 			{title: "MEMBERS", width: 7},
+			{title: "ARCHIVE", width: 7},
 			{title: "CREATED", width: 16},
 		},
 		fetch: func(ctx context.Context, c *coreapi.Client, cursor string) ([]rowData, string, error) {
@@ -398,7 +402,7 @@ func groupsDesc() resourceDesc {
 			rows := make([]rowData, len(pg.Items))
 			for i, r := range pg.Items {
 				rows[i] = rowData{
-					cells: []string{r.Address, orDash(r.Posting), int64Or(r.MemberCount, "—"), fmtEpoch(r.CreatedAt)},
+					cells: []string{r.Address, orDash(r.Posting), int64Or(r.MemberCount, orDash("")), archiveLabel(r.Archive), fmtEpoch(r.CreatedAt)},
 					item:  r,
 				}
 			}
@@ -411,6 +415,7 @@ func groupsDesc() resourceDesc {
 				{k: "domain", v: r.Domain},
 				{k: "posting", v: orDash(r.Posting)},
 				{k: "members", v: int64Or(r.MemberCount, "—")},
+				{k: "archive", v: archiveLabel(r.Archive)},
 				{k: "created", v: fmtEpoch(r.CreatedAt)},
 			}
 		},

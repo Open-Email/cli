@@ -69,3 +69,20 @@ func TestInsufficientScopeHint(t *testing.T) {
 		t.Errorf("hint does not say the check produced no verdict: %q", hint)
 	}
 }
+
+// deliver check renders a recipient refusal as a verdict (accepted:false,
+// exit 1) and anything else as an error. group_empty (core#1146: a group with
+// no members and its archive off) is a refusal of that recipient like the
+// others; insufficient_scope is not a verdict at all.
+func TestDeliverCheckVerdictCodes(t *testing.T) {
+	for _, code := range []string{"unknown_address", "receiving_disabled", "sender_blocked", "group_empty"} {
+		if !isRecipientVerdict(code) {
+			t.Errorf("%s is a recipient verdict", code)
+		}
+	}
+	for _, code := range []string{"insufficient_scope", "receiving_paused", "internal_error", ""} {
+		if isRecipientVerdict(code) {
+			t.Errorf("%s is not a recipient verdict", code)
+		}
+	}
+}
