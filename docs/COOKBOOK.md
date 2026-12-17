@@ -523,11 +523,19 @@ openemail routes update hook@example.com --type webhook \
 ## One address for several recipients (a group without an archive)
 
 ```sh
-# sales@ reaches Ann and Bob, and no copy is kept anywhere else.
-openemail routes create sales@example.com --type group --archive=false
-openemail routes members add sales@example.com ann@example.com bob@partner.example
+# sales@ reaches Ann and Bob, and no copy is kept anywhere else. Safe to run
+# again: when the group already exists, the update switches its archive off.
+openemail routes create sales@example.com --type group --archive=false ||
+  openemail routes update sales@example.com --archive=false
+# Add the members only once the server reports the archive off.
+openemail routes get sales@example.com --json | jq -e '.archive == false' >/dev/null &&
+  openemail routes members add sales@example.com ann@example.com bob@partner.example
 
-# A group made earlier keeps its archive until it is switched off.
+# sales@ already receives mail: convert it with its archive still on, add the
+# members (the mailbox it reaches today too, if that should keep the mail),
+# and switch the archive off last.
+openemail routes update sales@example.com --type group
+openemail routes members add sales@example.com ann@example.com bob@partner.example
 openemail routes update sales@example.com --archive=false
 openemail routes get sales@example.com          # Archive  no
 ```
@@ -540,11 +548,21 @@ a plain alias. With `--archive=false` the members still receive everything and t
 persona can still send as the group, but no copy is stored. Switching it off later
 stops new copies; what the persona already holds stays.
 
+Until it has members, a group whose archive is off refuses mail with `550 5.2.4`
+(core#1146), so add the members right away. Add them only once `routes get`
+reports `archive` as `false`: members added to a group that still archives start
+receiving mail while the persona keeps a copy of each message. For an address that
+already receives mail, the order is the other way round, members first and the
+archive off last, so no message is refused in between.
+
 Running `routes create` again for a group that exists does not change its settings,
-so when the archive asked for differs from the group's, the command fails and names
-the `routes update` that changes it. A server that does not support the switch yet
-creates the group with its archive on; the command then fails and says so instead of
-reporting success.
+so when the archive asked for differs from the group's, the command fails (exit 1)
+and names the `routes update` that changes it. That is why the flow above falls back
+to `routes update` instead of chaining the members onto the create with `&&`, which
+would skip them on a retry. A server without the switch (before core#1146) ignores
+`--archive` on any route: it creates the group with its archive on, and the command
+fails and says so instead of reporting success. The `jq -e` check then keeps the
+members out.
 
 ## Configure a POP3 pickup source
 

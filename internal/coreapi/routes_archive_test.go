@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +12,7 @@ import (
 	"testing"
 )
 
-// The group archive switch (core#1143) on the wire.
+// The group archive switch (core#1143, shipped by core#1146) on the wire.
 //
 // false is the one value that matters, so it has to survive every hop: the
 // request body, the decoded answer, and the re-marshal behind --json. A plain
@@ -120,11 +121,13 @@ func TestCreateRouteSendsArchiveOnlyWhenSet(t *testing.T) {
 }
 
 // THE ECHO CHECK. Core's route bodies strip unknown keys, so a core without
-// core#1143 takes archive:false, ignores it, and answers 200 with a group
-// that archives. And the idempotent re-create answers an existing group as it
-// stands, tuning fields unapplied. Both come back as an ArchiveNotAppliedError
-// that tells the two apart, with the route core answered beside it (the write
-// itself went through, so there is nothing to undo).
+// the switch (core#1146) takes archive, ignores it, and answers 200 without
+// the field, whatever was asked: false leaves a group that archives, and true
+// on a non-group route is not refused. And the idempotent re-create answers
+// an existing group as it stands, tuning fields unapplied. Both come back as
+// an ArchiveNotAppliedError that tells the two apart, with the route core
+// answered beside it (the write itself went through, so there is nothing to
+// undo).
 func TestCreateRouteArchiveEchoCheck(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -136,7 +139,7 @@ func TestCreateRouteArchiveEchoCheck(t *testing.T) {
 		{"old core ignores false", boolRef(false), nil, true, false},
 		{"converge onto an archiving group", boolRef(false), boolRef(true), true, true},
 		{"converge onto an archive-off group", boolRef(true), boolRef(false), true, true},
-		{"old core and true agree", boolRef(true), nil, false, false},
+		{"old core ignores true", boolRef(true), nil, true, false},
 		{"false applied", boolRef(false), boolRef(false), false, false},
 		{"true applied", boolRef(true), boolRef(true), false, false},
 		{"not asked, off reported", nil, boolRef(false), false, false},
@@ -168,7 +171,7 @@ func TestCreateRouteArchiveEchoCheck(t *testing.T) {
 				if na.Reported == nil || *na.Reported == *tc.requested {
 					t.Fatalf("converge must carry the reported value, got %+v", na)
 				}
-				if strings.Contains(msg, "core#1143") {
+				if strings.Contains(msg, "core#") {
 					t.Fatalf("a converge must not blame the core's version: %s", msg)
 				}
 				if !strings.Contains(msg, "already exists") {
@@ -179,7 +182,7 @@ func TestCreateRouteArchiveEchoCheck(t *testing.T) {
 			if na.Reported != nil {
 				t.Fatalf("an old core reports nothing, got %v", *na.Reported)
 			}
-			if !strings.Contains(msg, "core#1143 or later") {
+			if !strings.Contains(msg, "core#1146 or later") {
 				t.Fatalf("an old core's error must name the requirement: %s", msg)
 			}
 			if !strings.Contains(msg, "created") {
@@ -202,7 +205,7 @@ func TestUpdateRouteArchiveEchoCheck(t *testing.T) {
 	if r == nil || na.Create || na.Reported != nil {
 		t.Fatalf("route=%v err=%+v", r, na)
 	}
-	if msg := err.Error(); !strings.Contains(msg, "core#1143 or later") || !strings.Contains(msg, "rest of the update") {
+	if msg := err.Error(); !strings.Contains(msg, "core#1146 or later") || !strings.Contains(msg, "rest of the update") {
 		t.Fatalf("update error = %s", msg)
 	}
 	if (*body)["archive"] != false {
@@ -226,5 +229,79 @@ func TestUpdateRouteArchiveEchoCheck(t *testing.T) {
 		map[string]any{"archive": false})
 	if !errors.As(err, &na) || na.Reported == nil || !*na.Reported {
 		t.Fatalf("a reported value that differs after a patch must fail, got %v", err)
+	}
+}
+
+// oldCoreRoute is a core without the switch answering a write: it strips
+// archive unread and answers 200 with the route as it stands, the field
+// absent. typ is the route's destination type; a core with the switch refuses
+// archive on a non-group route (400), so a 200 here never comes from one.
+func oldCoreRoute(t *testing.T, typ string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		route := map[string]any{
+			"address": "team@x.test", "domain": "x.test", "destinationType": typ,
+			"mailboxId": nil, "webhookUrl": nil, "remoteAddress": nil, "paced": false, "createdAt": 1,
+		}
+		switch typ {
+		case "group":
+			route["posting"], route["memberCount"], route["personaMailboxId"] = "open", 2, "01PERSONA"
+		case "mailbox":
+			route["mailboxId"] = "01MAILBOX"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(route)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// archive=true is no safer than false against a core without the switch: the
+// answer reports no archive, so the switch was not read, and on a non-group
+// route a core with it would have refused the write. Create and update both
+// fail, on a group and on a mailbox route, naming the core that has it.
+func TestArchiveTrueOnAnOldCoreFails(t *testing.T) {
+	for _, typ := range []string{"group", "mailbox"} {
+		for _, requested := range []bool{true, false} {
+			t.Run(fmt.Sprintf("create %s archive=%t", typ, requested), func(t *testing.T) {
+				in := RouteCreateInput{Address: "team@x.test", DestinationType: typ, Archive: boolRef(requested)}
+				if typ == "mailbox" {
+					in.MailboxID = "01MAILBOX"
+				}
+				r, err := testClient(t, oldCoreRoute(t, typ).URL).CreateRoute(context.Background(), in)
+				var na *ArchiveNotAppliedError
+				if !errors.As(err, &na) {
+					t.Fatalf("want ArchiveNotAppliedError, got %v", err)
+				}
+				if r == nil || r.DestinationType != typ {
+					t.Fatalf("the route core answered must come back beside the error, got %+v", r)
+				}
+				if na.Reported != nil || na.Requested != requested || !na.Create {
+					t.Fatalf("error fields = %+v", na)
+				}
+				msg := err.Error()
+				if !strings.Contains(msg, fmt.Sprintf("core ignored archive=%t", requested)) ||
+					!strings.Contains(msg, "core#1146 or later") || !strings.Contains(msg, "created") {
+					t.Fatalf("create error = %s", msg)
+				}
+			})
+			t.Run(fmt.Sprintf("update %s archive=%t", typ, requested), func(t *testing.T) {
+				r, err := testClient(t, oldCoreRoute(t, typ).URL).UpdateRoute(context.Background(), "team@x.test",
+					map[string]any{"archive": requested})
+				var na *ArchiveNotAppliedError
+				if !errors.As(err, &na) {
+					t.Fatalf("want ArchiveNotAppliedError, got %v", err)
+				}
+				if r == nil || na.Reported != nil || na.Requested != requested || na.Create {
+					t.Fatalf("route=%+v err=%+v", r, na)
+				}
+				msg := err.Error()
+				if !strings.Contains(msg, fmt.Sprintf("core ignored archive=%t", requested)) ||
+					!strings.Contains(msg, "core#1146 or later") || !strings.Contains(msg, "rest of the update") {
+					t.Fatalf("update error = %s", msg)
+				}
+			})
+		}
 	}
 }

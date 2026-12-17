@@ -88,7 +88,7 @@ func TestPrintRouteListGroupView(t *testing.T) {
 	}
 }
 
-// --- the group archive switch (core#1143) ---
+// --- the group archive switch (core#1143, shipped by core#1146) ---
 
 // routeWrites records the last route write a fake core received.
 type routeWrites struct {
@@ -206,15 +206,15 @@ func TestRouteUpdatePatchesArchive(t *testing.T) {
 	}
 }
 
-// A core without core#1143 strips archive and answers a group that archives;
-// the command fails and names the requirement. A re-create that converges on
-// an existing group answers that group's own setting; the command fails with
-// the update that changes it, and does not blame the core.
+// A core without the switch (core#1146) strips archive and answers without
+// it; the command fails and names the requirement. A re-create that converges
+// on an existing group answers that group's own setting; the command fails
+// with the update that changes it, and does not blame the core.
 func TestRouteArchiveEchoErrors(t *testing.T) {
 	oldCore := func(map[string]any) *bool { return nil }
 	srv, _ := fakeRouteCore(t, oldCore)
 	err := runRouteCmd(t, newRouteCreateCmd, srv.URL, "team@x.test", "--type", "group", "--archive=false")
-	if err == nil || !strings.Contains(err.Error(), "core#1143 or later") {
+	if err == nil || !strings.Contains(err.Error(), "core#1146 or later") {
 		t.Fatalf("old core create: want the requirement named, got %v", err)
 	}
 	if strings.Contains(err.Error(), "routes update") {
@@ -223,7 +223,7 @@ func TestRouteArchiveEchoErrors(t *testing.T) {
 
 	srv, _ = fakeRouteCore(t, oldCore)
 	err = runRouteCmd(t, newRouteUpdateCmd, srv.URL, "team@x.test", "--posting", "members", "--archive=false")
-	if err == nil || !strings.Contains(err.Error(), "core#1143 or later") {
+	if err == nil || !strings.Contains(err.Error(), "core#1146 or later") {
 		t.Fatalf("old core update: want the requirement named, got %v", err)
 	}
 
@@ -236,7 +236,7 @@ func TestRouteArchiveEchoErrors(t *testing.T) {
 	if !strings.Contains(err.Error(), "routes update team@x.test --archive=false") {
 		t.Fatalf("converge create: want the update that changes it, got %v", err)
 	}
-	if strings.Contains(err.Error(), "core#1143") {
+	if strings.Contains(err.Error(), "core#") {
 		t.Fatalf("converge create: must not blame the core: %v", err)
 	}
 
@@ -251,6 +251,51 @@ func TestRouteArchiveEchoErrors(t *testing.T) {
 	srv, _ = fakeRouteCore(t, existingOff)
 	if err := runRouteCmd(t, newRouteCreateCmd, srv.URL, "team@x.test", "--type", "group"); err != nil {
 		t.Fatalf("create without --archive must not check it: %v", err)
+	}
+}
+
+// --archive=true fails against a core without the switch as --archive=false
+// does: the answer carries no archive, so the switch was never read, and on a
+// non-group route a core with it would have refused the write with a 400.
+// Both commands, on a group and on a mailbox route.
+func TestRouteArchiveTrueOnAnOldCoreFails(t *testing.T) {
+	oldCore := func(typ string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			route := map[string]any{
+				"address": "team@x.test", "domain": "x.test", "destinationType": typ,
+				"mailboxId": nil, "webhookUrl": nil, "remoteAddress": nil, "paced": false, "createdAt": 1,
+			}
+			if typ == "group" {
+				route["posting"], route["memberCount"], route["personaMailboxId"] = "open", 2, "01PERSONA"
+			} else {
+				route["mailboxId"] = "01MAILBOX"
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(route)
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	for _, tc := range []struct {
+		name string
+		typ  string
+		make func(*app) *cobra.Command
+		args []string
+	}{
+		{"create group", "group", newRouteCreateCmd, []string{"team@x.test", "--type", "group", "--archive=true"}},
+		{"create mailbox", "mailbox", newRouteCreateCmd, []string{"team@x.test", "--type", "mailbox", "--mailbox", "01MAILBOX", "--archive=true"}},
+		{"update group", "group", newRouteUpdateCmd, []string{"team@x.test", "--archive=true"}},
+		{"update mailbox", "mailbox", newRouteUpdateCmd, []string{"team@x.test", "--archive"}},
+	} {
+		err := runRouteCmd(t, tc.make, oldCore(tc.typ).URL, tc.args...)
+		if err == nil || !strings.Contains(err.Error(), "core ignored archive=true") ||
+			!strings.Contains(err.Error(), "core#1146 or later") {
+			t.Fatalf("%s: want the ignored switch and the requirement named, got %v", tc.name, err)
+		}
+		if strings.Contains(err.Error(), "routes update") {
+			t.Fatalf("%s: an update cannot fix an old core: %v", tc.name, err)
+		}
 	}
 }
 

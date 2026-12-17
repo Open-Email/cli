@@ -589,8 +589,8 @@ func printRoute(w io.Writer, p *Printer, r *coreapi.Route) {
 // archiveRemedy adds the way out to an archive echo failure that has one. A
 // create that converged on an existing group answered that group's own
 // setting, and an update is what changes it. A core without the switch
-// (core#1143) has no remedy here, and the client's error already names the
-// requirement.
+// (before core#1146) has no remedy here, and the client's error already names
+// the requirement.
 func archiveRemedy(err error) error {
 	var na *coreapi.ArchiveNotAppliedError
 	if errors.As(err, &na) && na.Create && na.Reported != nil {

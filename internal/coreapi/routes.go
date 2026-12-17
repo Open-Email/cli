@@ -35,13 +35,13 @@ type Route struct {
 	// one, archive on or off. Group-only, single-route answers and the
 	// type=group listing; nil while the group's delete is in flight.
 	PersonaMailboxID *string `json:"personaMailboxId,omitempty"`
-	// Archive is the group archive switch (core#1143): whether the persona
-	// keeps a copy of every message the group admits. Group-only, on
-	// single-route answers and the type=group listing. A pointer because
-	// false is the value that matters and --json re-marshals this struct, so
-	// a plain bool with omitempty would drop it. nil means core did not say:
-	// a non-group route, or a core that predates the switch, which archives
-	// every group.
+	// Archive is the group archive switch (core#1143, shipped by core#1146):
+	// whether the persona keeps a copy of every message the group admits.
+	// Group-only, on single-route answers and the type=group listing. A
+	// pointer because false is the value that matters and --json re-marshals
+	// this struct, so a plain bool with omitempty would drop it. nil means
+	// core did not say: a non-group route, or a core that predates the
+	// switch, which archives every group.
 	Archive *bool `json:"archive,omitempty"`
 }
 
@@ -69,22 +69,24 @@ type RouteCreateInput struct {
 	// Posting is the group posting policy ("open" | "members"); group routes
 	// only (core answers 400 otherwise). Empty = core's default.
 	Posting string `json:"posting,omitempty"`
-	// Archive is the group archive switch (core#1143); group routes only
-	// (core answers 400 validation_failed otherwise). nil omits it, so core's
-	// default (on) applies; a pointer because false has to reach the wire.
+	// Archive is the group archive switch (core#1143, shipped by core#1146);
+	// group routes only (core answers 400 validation_failed otherwise). nil
+	// omits it, so core's default (on) applies; a pointer because false has
+	// to reach the wire.
 	Archive *bool `json:"archive,omitempty"`
 }
 
 // ArchiveNotAppliedError is a route write that set the group archive switch
-// and got back a route reporting another value. The write itself went
-// through: the route was created or updated, and CreateRoute or UpdateRoute
-// returns it as core answered it, beside this error.
+// and got back a route reporting another value, or none at all. The write
+// itself went through: the route was created or updated, and CreateRoute or
+// UpdateRoute returns it as core answered it, beside this error.
 type ArchiveNotAppliedError struct {
 	Address   string
 	Requested bool
 	// Reported is the answer's archive. nil means core sent none, which a core
-	// with the switch never does for a group: this one predates core#1143,
-	// dropped the field unread, and archives every group.
+	// with the switch never does after a write that set it: it answers archive
+	// on every group and refuses archive on any other route. This one predates
+	// core#1146, dropped the field unread, and archives every group.
 	Reported *bool
 	// Create marks a POST. A create that reports a value at all, and a
 	// different one, converged on a group that already existed: an identical
@@ -100,7 +102,7 @@ func (e *ArchiveNotAppliedError) Error() string {
 	}
 	switch {
 	case e.Reported == nil:
-		return fmt.Sprintf("core ignored archive=%t for %s (%s): the group archive switch needs core#1143 or later",
+		return fmt.Sprintf("core ignored archive=%t for %s (%s): the group archive switch needs core#1146 or later",
 			e.Requested, e.Address, done)
 	case e.Create:
 		return fmt.Sprintf("%s already exists as a group with archive=%t, and creating it again does not change an existing group's settings, so archive=%t was not applied",
@@ -111,20 +113,22 @@ func (e *ArchiveNotAppliedError) Error() string {
 }
 
 // checkArchive is the echo check for the group archive switch. Core's route
-// bodies strip unknown keys, so a core without the switch takes archive=false,
-// ignores it, and answers 200 with a group that archives; the idempotent
-// re-create answers an existing group without applying it. Either would
-// otherwise read as success. It runs here rather than at each call site so the
-// flag commands and the TUI forms fail alike (the ScopeNotRecordedError
+// bodies strip unknown keys, so a core without the switch takes archive,
+// ignores it, and answers 200 without the field, whatever was asked: false
+// leaves a group that archives, and true on a non-group route goes through
+// where a core with the switch refuses it. A core with the switch answers
+// archive on every group it returns, so a write that set it and got no field
+// back was not read, even when true matches what an old core does. The
+// idempotent re-create answers an existing group without applying it. Each
+// would otherwise read as success. It runs here rather than at each call site
+// so the flag commands and the TUI forms fail alike (the ScopeNotRecordedError
 // precedent). Nothing is undone: the route is what core answered, and an
 // archiving group is the state the platform always had.
 func checkArchive(r *Route, address string, requested *bool, create bool) error {
 	if requested == nil {
 		return nil
 	}
-	// No field is on: a core without the switch archives every group.
-	effective := r.Archive == nil || *r.Archive
-	if effective == *requested {
+	if r.Archive != nil && *r.Archive == *requested {
 		return nil
 	}
 	if r.Address != "" {
