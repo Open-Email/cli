@@ -38,7 +38,7 @@ func newRouteListCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List routes (--type group adds the enriched posting/member columns)",
+		Short:   "List routes (--type group adds the enriched posting, member and archive columns)",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := a.authedClient()
@@ -81,11 +81,22 @@ func newRouteListCmd(a *app) *cobra.Command {
 
 // printRouteList renders the routes table. A type=group listing is enriched by
 // core (posting + memberCount on every row), so the group view carries the two
-// extra columns; other listings stay bare and print the base four.
+// extra columns; other listings stay bare and print the base four. The archive
+// switch (core#1143) adds an ARCHIVE column when every row reports it, so a
+// listing from a core without the switch shows no column rather than a guess.
 func printRouteList(w io.Writer, p *Printer, items []coreapi.Route, groupView bool) {
 	headers := []string{"ADDRESS", "TYPE", "TARGET", "PACED"}
 	if groupView {
 		headers = append(headers, "POSTING", "MEMBERS")
+	}
+	archiveView := groupView && len(items) > 0
+	for _, r := range items {
+		if r.Archive == nil {
+			archiveView = false
+		}
+	}
+	if archiveView {
+		headers = append(headers, "ARCHIVE")
 	}
 	rows := make([][]string, 0, len(items))
 	for _, r := range items {
@@ -96,6 +107,9 @@ func printRouteList(w io.Writer, p *Printer, items []coreapi.Route, groupView bo
 				posting = "—"
 			}
 			row = append(row, posting, int64Or(r.MemberCount, "—"))
+		}
+		if archiveView {
+			row = append(row, boolYN(*r.Archive))
 		}
 		rows = append(rows, row)
 	}
@@ -115,7 +129,7 @@ func newRouteCreateCmd(a *app) *cobra.Command {
 	var (
 		typ, mailbox, webhookURL, webhookSecret, remote string
 		posting                                         string
-		paced                                           bool
+		paced, archive                                  bool
 	)
 	cmd := &cobra.Command{
 		Use:   "create <address>",
@@ -144,10 +158,12 @@ func newRouteCreateCmd(a *app) *cobra.Command {
 				RemoteAddress:   remote,
 				Paced:           paced,
 				Posting:         posting,
+				// Sent only when given, so core's default (on) applies otherwise.
+				Archive: boolPtrIfChanged(cmd, "archive", archive),
 			}
 			r, err := client.CreateRoute(cmd.Context(), in)
 			if err != nil {
-				return err
+				return archiveRemedy(err)
 			}
 			a.out.Emit(r, func(w io.Writer) {
 				a.out.Successf("Created route %s", r.Address)
@@ -158,6 +174,7 @@ func newRouteCreateCmd(a *app) *cobra.Command {
 	}
 	routeDestFlags(cmd, &typ, &mailbox, &webhookURL, &webhookSecret, &remote)
 	cmd.Flags().StringVar(&posting, "posting", "", "group posting policy: open|members (type=group)")
+	cmd.Flags().BoolVar(&archive, "archive", true, "group archive (on by default): the group's persona keeps a copy of every message the group admits; --archive=false delivers to the members only and stores no copy (type=group)")
 	cmd.Flags().BoolVar(&paced, "paced", false, "pace deliveries through the paced queue")
 	return cmd
 }
@@ -186,12 +203,12 @@ func newRouteUpdateCmd(a *app) *cobra.Command {
 	var (
 		typ, mailbox, webhookURL, webhookSecret, remote string
 		posting                                         string
-		paced                                           bool
+		paced, archive                                  bool
 		clearWebhookSecret                              bool
 	)
 	cmd := &cobra.Command{
 		Use:   "update <address>",
-		Short: "Update a route (--paced/--posting alone, or --type with its destination fields)",
+		Short: "Update a route (--paced/--posting/--archive alone, or --type with its destination fields)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := a.authedClient()
@@ -242,12 +259,17 @@ func newRouteUpdateCmd(a *app) *cobra.Command {
 				}
 				patch["posting"] = posting
 			}
+			// archive is patchable alone too, sent only when given; core
+			// answers 400 archive_requires_group on non-group routes.
+			if cmd.Flags().Changed("archive") {
+				patch["archive"] = archive
+			}
 			if len(patch) == 0 {
-				return usageError(errors.New("nothing to update — pass --paced, --posting, and/or --type with fields"))
+				return usageError(errors.New("nothing to update: pass --paced, --posting, --archive, and/or --type with fields"))
 			}
 			r, err := client.UpdateRoute(cmd.Context(), args[0], patch)
 			if err != nil {
-				return err
+				return archiveRemedy(err)
 			}
 			a.out.Emit(r, func(w io.Writer) {
 				a.out.Successf("Updated route %s", r.Address)
@@ -259,6 +281,7 @@ func newRouteUpdateCmd(a *app) *cobra.Command {
 	routeDestFlags(cmd, &typ, &mailbox, &webhookURL, &webhookSecret, &remote)
 	cmd.Flags().BoolVar(&clearWebhookSecret, "clear-webhook-secret", false, "remove the webhook signing secret (type=webhook)")
 	cmd.Flags().StringVar(&posting, "posting", "", "group posting policy: open|members (type=group)")
+	cmd.Flags().BoolVar(&archive, "archive", false, "set the group archive: whether the group's persona keeps a copy of every message the group admits (groups have it on unless switched off); --archive=false stops new copies, and what the persona already holds stays (type=group)")
 	cmd.Flags().BoolVar(&paced, "paced", false, "pace deliveries through the paced queue")
 	registerEnumFlagCompletion(cmd, "posting", "open", "members")
 	return cmd
@@ -553,11 +576,27 @@ func printRoute(w io.Writer, p *Printer, r *coreapi.Route) {
 	if r.MemberCount != nil {
 		rows = append(rows, []string{"Members", fmt.Sprintf("%d", *r.MemberCount)})
 	}
+	if r.Archive != nil {
+		rows = append(rows, []string{"Archive", boolYN(*r.Archive)})
+	}
 	rows = append(rows,
 		[]string{"Paced", boolYN(r.Paced)},
 		[]string{"Created", fmtEpoch(r.CreatedAt)},
 	)
 	printTable(w, p, []string{"FIELD", "VALUE"}, rows)
+}
+
+// archiveRemedy adds the way out to an archive echo failure that has one. A
+// create that converged on an existing group answered that group's own
+// setting, and an update is what changes it. A core without the switch
+// (core#1143) has no remedy here, and the client's error already names the
+// requirement.
+func archiveRemedy(err error) error {
+	var na *coreapi.ArchiveNotAppliedError
+	if errors.As(err, &na) && na.Create && na.Reported != nil {
+		return fmt.Errorf("%w; to change it, run: openemail routes update %s --archive=%t", err, na.Address, na.Requested)
+	}
+	return err
 }
 
 // validPosting accepts an unset value (core's default) or the two policies.

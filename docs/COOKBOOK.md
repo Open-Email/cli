@@ -520,6 +520,32 @@ openemail routes update hook@example.com --type webhook \
   --webhook-url https://new.example.com/hook --clear-webhook-secret
 ```
 
+## One address for several recipients (a group without an archive)
+
+```sh
+# sales@ reaches Ann and Bob, and no copy is kept anywhere else.
+openemail routes create sales@example.com --type group --archive=false
+openemail routes members add sales@example.com ann@example.com bob@partner.example
+
+# A group made earlier keeps its archive until it is switched off.
+openemail routes update sales@example.com --archive=false
+openemail routes get sales@example.com          # Archive  no
+```
+
+A route has one destination, so an address that reaches two or more mailboxes or
+outside addresses is a group. Every group has a persona, an address-less mailbox
+that can send as the group address, and by default the persona also keeps a copy of
+every message the group admits: the group's archive. That suits a mailing list, not
+a plain alias. With `--archive=false` the members still receive everything and the
+persona can still send as the group, but no copy is stored. Switching it off later
+stops new copies; what the persona already holds stays.
+
+Running `routes create` again for a group that exists does not change its settings,
+so when the archive asked for differs from the group's, the command fails and names
+the `routes update` that changes it. A server that does not support the switch yet
+creates the group with its archive on; the command then fails and says so instead of
+reporting success.
+
 ## Configure a POP3 pickup source
 
 ```sh
