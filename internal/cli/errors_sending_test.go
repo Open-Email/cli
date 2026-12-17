@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -46,18 +47,11 @@ func TestSendingModeErrorHints(t *testing.T) {
 		{&coreapi.APIError{Status: 400, Code: "alias_sending_modes_exclusive", Method: "PATCH", Path: "/domains/customer.test"},
 			[]string{"two", "domains update"}},
 		{&coreapi.APIError{Status: 409, Code: "sending_records_not_live", Method: "PATCH", Path: "/domains/customer.test"},
-			[]string{"publish", "domains dns customer.test"}},
+			[]string{"publish", "requested mode"}},
 		{&coreapi.APIError{Status: 409, Code: "domain_transition_in_progress", Method: "PATCH", Path: "/domains/customer.test"},
 			[]string{"nothing was written", "again"}},
 		{&coreapi.APIError{Status: 403, Code: "credential_rights", Method: "POST", Path: "/accounts/" + acc + "/selector-sets", Extra: map[string]any{"required": "unrestricted"}},
 			[]string{"without rights", "keys create"}},
-		// The DNS check budget, on each route that spends it.
-		{&coreapi.APIError{Status: 429, Code: "rate_limited", Method: "GET", Path: "/accounts/" + acc + "/sending-health"},
-			[]string{"DNS check budget", "minute"}},
-		{&coreapi.APIError{Status: 429, Code: "rate_limited", Method: "PATCH", Path: "/domains/customer.test"},
-			[]string{"DNS check budget", "minute"}},
-		{&coreapi.APIError{Status: 429, Code: "rate_limited", Method: "POST", Path: "/domains/customer.test/dns/check"},
-			[]string{"DNS check budget", "minute"}},
 		// A domain-scoped key on /domains: it may ask for the default modes
 		// only, which the account-wide hint does not say.
 		{&coreapi.APIError{Status: 403, Code: "account_credentials_required", Method: "PATCH", Path: "/domains/customer.test"},
@@ -100,6 +94,79 @@ func TestSendingModeErrorHints(t *testing.T) {
 	}
 	if h := errorHint(&coreapi.APIError{Status: 400, Code: "invalid_hostname", Method: "PUT", Path: "/domains/customer.test/hostnames/mail"}, false); strings.Contains(h, "SPF") {
 		t.Errorf("a vanity hostname's refusal reads as the SPF include's: %q", h)
+	}
+	if h := errorHint(&coreapi.APIError{Status: 403, Code: "credential_rights", Extra: map[string]any{"required": "routing"}}, false); !strings.Contains(h, "routing") || strings.Contains(h, "without rights") {
+		t.Errorf("a request that needs the routing right got %q", h)
+	}
+}
+
+func TestDNSCheckBudgetErrorHint(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		method        string
+		path          string
+		retryAfter    int
+		mailboxBearer bool
+		want          string
+	}{
+		{"sending health", http.MethodGet, "/accounts/01JACC0000000000000000000A/sending-health", 60, false, "60 seconds"},
+		{"domain update", http.MethodPatch, "/domains/customer.test", 60, false, "60 seconds"},
+		{"forced DNS check", http.MethodPost, "/api/v1/domains/customer.test/dns/check", 60, false, "60 seconds"},
+		{"domain get", http.MethodGet, "/domains/customer.test", 60, false, ""},
+		{"vanity hostname", http.MethodPatch, "/domains/customer.test/hostnames/mx", 60, false, ""},
+		{"other sending health path", http.MethodGet, "/other/01JACC0000000000000000000A/sending-health", 60, false, ""},
+		{"mailbox bearer auth", http.MethodPost, "/domains/customer.test/dns/check", 5, true, ""},
+		{"identity unavailable", http.MethodPatch, "/domains/customer.test", 5, false, ""},
+		{"missing header", http.MethodPatch, "/domains/customer.test", 0, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ae := &coreapi.APIError{
+				Status: http.StatusTooManyRequests, Code: "rate_limited", Method: tc.method, Path: tc.path,
+				RetryAfterSeconds: tc.retryAfter,
+			}
+			want := ""
+			if tc.want != "" {
+				want = "the account's DNS check budget is spent for now. Try again in " + tc.want
+			}
+			if got := errorHint(ae, tc.mailboxBearer); got != want {
+				t.Errorf("hint = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestDomainDNSRateLimitUsesRetryAfterHeader(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		args       []string
+		queryForce string
+		retryAfter string
+		wantHint   string
+	}{
+		{"forced", []string{"customer.test", "--force"}, "true", "60", "the account's DNS check budget is spent for now. Try again in 60 seconds"},
+		{"ordinary", []string{"customer.test"}, "", "5", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if got := r.URL.Query().Get("force"); got != tc.queryForce {
+					t.Errorf("force query = %q, want %q", got, tc.queryForce)
+				}
+				w.Header().Set("Retry-After", tc.retryAfter)
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, _ = w.Write([]byte(`{"error":"rate_limited"}`))
+			}))
+			defer srv.Close()
+
+			a, _, _ := bufferedApp(srv.URL, false)
+			err := runCmd(newDomainDNSCmd(a), tc.args...)
+			ae, ok := coreapi.AsAPIError(err)
+			if !ok {
+				t.Fatalf("want APIError, got %v", err)
+			}
+			if got := errorHint(ae, false); got != tc.wantHint {
+				t.Errorf("hint = %q, want %q", got, tc.wantHint)
+			}
+		})
 	}
 }
 

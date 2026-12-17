@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 
@@ -42,12 +43,13 @@ func newAccountSpfIncludeCmd(a *app) *cobra.Command {
 		Use:   "spf-include",
 		Short: "Set or clear the SPF include the account's domains name in bounce mode sender",
 		Long: "The hostname the account's domains authorize at their apex with\n" +
-			"`include:<hostname>` while in bounce mode sender (`domains update <domain>\n" +
-			"--bounce sender`). The hostname's own SPF record must include the platform's;\n" +
-			"`accounts sending-health <accountId>` checks that it does. Setting it needs the\n" +
-			"account's sending modes open (an operator's `accounts update --sending-modes\n" +
-			"true`) and a key minted without rights. There is no read of its own: the value\n" +
-			"shows in `accounts get`.",
+			"`include:<hostname>` in bounce mode sender (`domains update <domain>\n" +
+			"--bounce sender`). Use the platform's SPF hostname directly or a provider\n" +
+			"hostname whose SPF record authorizes the platform through an include or\n" +
+			"redirect. `accounts sending-health <accountId>` checks the selected hostname.\n" +
+			"Setting it needs the account's sending modes open (an operator's `accounts\n" +
+			"update <accountId> --sending-modes true`) and a key minted without rights.\n" +
+			"The stored value appears in `accounts get`.",
 	}
 	cmd.AddCommand(newSpfIncludeSetCmd(a), newSpfIncludeClearCmd(a))
 	return cmd
@@ -68,7 +70,7 @@ func newSpfIncludeSetCmd(a *app) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			host := args[0]
 			if strings.TrimSpace(host) == "" {
-				return usageError(errors.New("the hostname is empty: name the host whose SPF record includes the platform's"))
+				return usageError(errors.New("pass the platform's SPF hostname or a provider hostname whose SPF record authorizes the platform"))
 			}
 			client, err := a.authedClient()
 			if err != nil {
@@ -133,11 +135,12 @@ func newAccountSendingHealthCmd(a *app) *cobra.Command {
 		Use:     "sending-health <accountId>",
 		Aliases: []string{"health"},
 		Short:   "Check that the account's SPF include and selector-set chains reach the platform",
-		Long: "Read whether the account's own records reach the platform's: the SPF include's\n" +
-			"record must include the platform's, and each selector set's two names under\n" +
-			"its target must lead, through CNAMEs, to the paired oe1 and oe2 names within\n" +
-			"five hops. Keep those chains to four: each customer domain's own alias adds\n" +
-			"one, and its check counts five from there. It reports and gates nothing.\n\n" +
+		Long: "Check the hostname the account uses as its SPF include. The platform's SPF\n" +
+			"hostname needs one valid SPF record. A provider hostname needs one SPF record\n" +
+			"that authorizes the platform through a positive include or an effective redirect.\n\n" +
+			"Each selector set's two names under its target must lead, through CNAMEs, to\n" +
+			"the paired oe1 and oe2 names within five hops. Keep those chains to four when\n" +
+			"customer domains point at those names, since their own alias adds a hop.\n\n" +
 			"LIVE is yes, no, or ? when the lookup failed (unknown, not broken). A reading\n" +
 			"is reused for up to a minute; a fresh one spends the account's DNS check budget\n" +
 			"(429 rate_limited past it). --json prints core's body unchanged.",
@@ -163,9 +166,20 @@ func printSendingHealth(w io.Writer, p *Printer, h *coreapi.SendingHealth) {
 		fmt.Fprintln(w, "SPF include: none set (openemail accounts spf-include set <hostname>)")
 	} else {
 		s := h.SpfInclude
+		requirement := s.Expected
+		if platform, ok := strings.CutPrefix(s.Expected, "include:"); ok {
+			switch platform {
+			case "":
+				requirement = "platform SPF hostname is unconfigured"
+			case s.Name:
+				requirement = "one valid SPF record"
+			default:
+				requirement = s.Expected + " or effective redirect=" + platform
+			}
+		}
 		fmt.Fprintln(w, "SPF include")
-		printTable(w, p, []string{"NAME", "TYPE", "MUST HOLD", "LIVE", "FOUND"}, [][]string{
-			{s.Name, s.Type, s.Expected, boolYNUnknown(s.OK), joinFound(s.Found, " | ")},
+		printTable(w, p, []string{"NAME", "TYPE", "REQUIREMENT", "LIVE", "FOUND"}, [][]string{
+			{s.Name, s.Type, requirement, boolYNUnknown(s.OK), joinFound(s.Found, " | ")},
 		})
 	}
 	fmt.Fprintln(w)
@@ -229,40 +243,45 @@ var fileIsTerminal = func(f *os.File) bool {
 // readPrivateKeyFile reads the PEM to import from a file, or from a pipe with
 // "-". Never from a terminal (a pasted key is echoed and stays in
 // scrollback), never past core's cap, never trimmed (core takes LF or CRLF as
-// written). Errors name the path, never the content.
+// written). Errors omit the argument in case it contains the PEM itself.
 func readPrivateKeyFile(path string) (string, error) {
 	if path == "" {
 		return "", usageError(errors.New("pass --private-key-file <path> (or --private-key-file - to read a pipe)"))
 	}
-	name := path
 	var r io.Reader
+	var terminal bool
 	if path == "-" {
-		if stdinIsTerminal() {
-			return "", usageError(errors.New("refusing to read a private key from a terminal: it would be echoed and kept in scrollback. Pass --private-key-file <path>, or pipe it to --private-key-file -"))
-		}
-		name, r = "stdin", os.Stdin
+		r, terminal = os.Stdin, stdinIsTerminal()
 	} else {
 		f, err := os.Open(path)
 		if err != nil {
-			return "", fmt.Errorf("read --private-key-file: %w", err)
+			return "", privateKeyFileError("open", err)
 		}
 		defer f.Close()
-		if fileIsTerminal(f) {
-			return "", usageError(fmt.Errorf("refusing to read a private key from a terminal (%s): it would be echoed and kept in scrollback. Pass --private-key-file <path> of the key file, or pipe it to --private-key-file -", path))
-		}
-		r = f
+		r, terminal = f, fileIsTerminal(f)
+	}
+	if terminal {
+		return "", usageError(errors.New("refusing to read a private key from a terminal because it would be echoed and kept in scrollback. Pass --private-key-file <path>, or pipe it to --private-key-file -"))
 	}
 	b, err := io.ReadAll(io.LimitReader(r, maxDkimPrivateKey+1))
 	if err != nil {
-		return "", fmt.Errorf("read --private-key-file %s: %w", name, err)
+		return "", privateKeyFileError("read", err)
 	}
 	if len(b) > maxDkimPrivateKey {
-		return "", usageError(fmt.Errorf("--private-key-file %s is over core's %d-character cap for a private key: is it the right file?", name, maxDkimPrivateKey))
+		return "", usageError(fmt.Errorf("--private-key-file input exceeds the %d-character limit", maxDkimPrivateKey))
 	}
 	if len(b) == 0 {
-		return "", usageError(fmt.Errorf("--private-key-file %s is empty", name))
+		return "", usageError(errors.New("--private-key-file input is empty"))
 	}
 	return string(b), nil
+}
+
+func privateKeyFileError(action string, err error) error {
+	var pathErr *os.PathError
+	if errors.As(err, &pathErr) {
+		err = pathErr.Err
+	}
+	return fmt.Errorf("%s --private-key-file: %w", action, err)
 }
 
 func newDkimKeyImportCmd(a *app) *cobra.Command {
@@ -273,16 +292,20 @@ func newDkimKeyImportCmd(a *app) *cobra.Command {
 		Example: "  openemail accounts dkim-keys import s2026 --private-key-file key.pem\n" +
 			"  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openemail accounts dkim-keys import s2026 --private-key-file -",
 		Long: "Import an RSA private key (1024 to 4096 bits) as an unencrypted PEM, PKCS#8\n" +
-			"(BEGIN PRIVATE KEY) or PKCS#1 (BEGIN RSA PRIVATE KEY). The key is read from\n" +
-			"--private-key-file only, never from an argument, and never echoed; `-` reads\n" +
-			"a pipe, and a terminal is refused. An encrypted key is refused: decrypt it\n" +
-			"with `openssl pkey -in key.pem -out plain.pem` first.\n\n" +
+			"(BEGIN PRIVATE KEY) or PKCS#1 (BEGIN RSA PRIVATE KEY). Pass the key's file path\n" +
+			"with --private-key-file or pass `-` to read from a pipe. The CLI refuses\n" +
+			"terminal input and keeps the key out of its output. For an encrypted key,\n" +
+			"first run `openssl pkey -in key.pem -out plain.pem`. A remote API must use\n" +
+			"HTTPS. Local development on loopback can use HTTP.\n\n" +
 			"The selector is the provider's own (oe1 and oe2 are the platform's), and\n" +
 			"several keys may share one. Not retried after a 503: a replay could store a\n" +
 			"second key, so list the keys before running it again. Prints the TXT record\n" +
 			"each domain that signs with the key publishes.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if target, err := url.Parse(a.apiURL); err == nil && target.Scheme == "http" && !isLoopbackHost(target.Hostname()) {
+				return usageError(errors.New("DKIM key import requires HTTPS for a remote API"))
+			}
 			pem, err := readPrivateKeyFile(keyFile)
 			if err != nil {
 				return err

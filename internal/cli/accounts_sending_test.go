@@ -235,6 +235,24 @@ func TestSendingHealthHumanView(t *testing.T) {
 	}
 }
 
+func TestSendingHealthWithPlatformSPFHostname(t *testing.T) {
+	srv, _ := fakeSendingCLICore(t, 200, `{"checkedAt":1765800000,`+
+		`"spfInclude":{"name":"spf.platform.test","type":"TXT","expected":"include:spf.platform.test","ok":true,"found":["v=spf1 -all"]},`+
+		`"selectorSets":[]}`)
+	a, out, _ := bufferedApp(srv.URL, false)
+	if err := runCmd(newAccountSendingHealthCmd(a), sendAcc); err != nil {
+		t.Fatalf("health: %v", err)
+	}
+	for _, want := range []string{"one valid SPF record", "yes", "v=spf1 -all"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("health view lacks %q:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "include:spf.platform.test") {
+		t.Errorf("health view prescribes a self-referential include:\n%s", out.String())
+	}
+}
+
 // --- account DKIM keys --------------------------------------------------------
 
 const testPEM = "-----BEGIN PRIVATE KEY-----\r\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7SECRETBYTES\r\n-----END PRIVATE KEY-----\r\n"
@@ -277,11 +295,10 @@ func TestDkimKeyImportSendsTheFileAsIs(t *testing.T) {
 	}
 }
 
-// The refusal path is where a key would leak if it leaked at all: core's 400
-// is rendered by printError, which writes os.Stderr directly. Neither stream,
-// nor the error itself, may carry a byte of the PEM.
+// Diagnostics can reflect the submitted key in both structured and raw output.
 func TestDkimKeyImportRefusalNeverEchoesTheKey(t *testing.T) {
-	srv, _ := fakeSendingCLICore(t, 400, `{"error":"invalid_dkim_key","reason":"encrypted"}`)
+	srv, _ := fakeSendingCLICore(t, 400, `{"error":"invalid_dkim_key","reason":"encrypted",`+
+		`"message":"SECRETBYTES","issues":[{"path":"privateKey","message":"SECRETBYTES"}],"input":"SECRETBYTES"}`)
 	a, out, errb := bufferedApp(srv.URL, false)
 	a.flagDebug = true
 	path := writeKeyFile(t, testPEM)
@@ -294,9 +311,34 @@ func TestDkimKeyImportRefusalNeverEchoesTheKey(t *testing.T) {
 	if strings.Contains(all, "SECRETBYTES") || strings.Contains(all, "BEGIN PRIVATE KEY") {
 		t.Errorf("the private key reached the output:\n%s", all)
 	}
-	if !strings.Contains(stderr, "invalid_dkim_key") {
-		t.Errorf("the refusal itself must still show: %q", stderr)
+	for _, want := range []string{"invalid_dkim_key", "passphrase-protected"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("the refusal lacks %q: %q", want, stderr)
+		}
 	}
+}
+
+func TestDkimKeyImportDoesNotEchoFileArgument(t *testing.T) {
+	srv, rec := fakeSendingCLICore(t, 201, importedKey)
+	a, out, errb := bufferedApp(srv.URL, false)
+	a.flagDebug = true
+	err := runCmd(newAccountDkimKeysCmd(a), "import", "s2026", "--private-key-file", testPEM, "--account", sendAcc)
+	if err == nil || !strings.Contains(err.Error(), "open --private-key-file") {
+		t.Fatalf("expected a file error, got %v", err)
+	}
+	stderr := captureStderr(t, func() { a.printError(err) })
+	if all := out.String() + errb.String() + stderr + err.Error(); strings.Contains(all, "SECRETBYTES") || strings.Contains(all, "BEGIN PRIVATE KEY") {
+		t.Errorf("the private key reached the output: %q", all)
+	}
+	if rec.n() != 0 {
+		t.Fatal("invalid file argument reached core")
+	}
+}
+
+func TestDkimKeyImportRequiresHTTPSForRemoteAPI(t *testing.T) {
+	a, _, _ := bufferedApp("http://api.example.invalid", false)
+	err := runCmd(newAccountDkimKeysCmd(a), "import", "s2026", "--private-key-file", "missing.pem", "--account", sendAcc)
+	wantUsageError(t, err, "requires HTTPS")
 }
 
 func captureStderr(t *testing.T, fn func()) string {
@@ -328,7 +370,7 @@ func TestDkimKeyImportRefusesBeforeAsking(t *testing.T) {
 	stdinIsTerminal = orig
 	wantUsageError(t, err, "terminal")
 
-	// Over core's cap: refused locally, and the message names the path only.
+	// Over core's cap: refused locally without printing key bytes.
 	big := writeKeyFile(t, "-----BEGIN PRIVATE KEY-----\n"+strings.Repeat("SECRETBYTES", 2000)+"\n")
 	err = runCmd(newAccountDkimKeysCmd(a), "import", "s2026", "--private-key-file", big, "--account", sendAcc)
 	wantUsageError(t, err, "16384")
@@ -348,7 +390,7 @@ func TestDkimKeyImportRefusesBeforeAsking(t *testing.T) {
 	empty := writeKeyFile(t, "")
 	wantUsageError(t, runCmd(newAccountDkimKeysCmd(a), "import", "s2026", "--private-key-file", empty, "--account", sendAcc), "empty")
 
-	// A path that does not exist names the path and nothing else.
+	// A missing file reports the flag and the underlying error.
 	err = runCmd(newAccountDkimKeysCmd(a), "import", "s2026", "--private-key-file", filepath.Join(t.TempDir(), "nope.pem"), "--account", sendAcc)
 	if err == nil || !strings.Contains(err.Error(), "--private-key-file") {
 		t.Errorf("a missing file: %v", err)

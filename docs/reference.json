@@ -138,7 +138,7 @@
               "path": "openemail accounts dkim-keys import",
               "usage": "openemail accounts dkim-keys import <selector> [flags]",
               "short": "Import a private key to sign the account's domains under selector",
-              "long": "Import an RSA private key (1024 to 4096 bits) as an unencrypted PEM, PKCS#8\n(BEGIN PRIVATE KEY) or PKCS#1 (BEGIN RSA PRIVATE KEY). The key is read from\n--private-key-file only, never from an argument, and never echoed; `-` reads\na pipe, and a terminal is refused. An encrypted key is refused: decrypt it\nwith `openssl pkey -in key.pem -out plain.pem` first.\n\nThe selector is the provider's own (oe1 and oe2 are the platform's), and\nseveral keys may share one. Not retried after a 503: a replay could store a\nsecond key, so list the keys before running it again. Prints the TXT record\neach domain that signs with the key publishes.",
+              "long": "Import an RSA private key (1024 to 4096 bits) as an unencrypted PEM, PKCS#8\n(BEGIN PRIVATE KEY) or PKCS#1 (BEGIN RSA PRIVATE KEY). Pass the key's file path\nwith --private-key-file or pass `-` to read from a pipe. The CLI refuses\nterminal input and keeps the key out of its output. For an encrypted key,\nfirst run `openssl pkey -in key.pem -out plain.pem`. A remote API must use\nHTTPS. Local development on loopback can use HTTP.\n\nThe selector is the provider's own (oe1 and oe2 are the platform's), and\nseveral keys may share one. Not retried after a 503: a replay could store a\nsecond key, so list the keys before running it again. Prints the TXT record\neach domain that signs with the key publishes.",
               "example": "  openemail accounts dkim-keys import s2026 --private-key-file key.pem\n  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openemail accounts dkim-keys import s2026 --private-key-file -",
               "flags": [
                 {
@@ -324,14 +324,14 @@
             "health"
           ],
           "short": "Check that the account's SPF include and selector-set chains reach the platform",
-          "long": "Read whether the account's own records reach the platform's: the SPF include's\nrecord must include the platform's, and each selector set's two names under\nits target must lead, through CNAMEs, to the paired oe1 and oe2 names within\nfive hops. Keep those chains to four: each customer domain's own alias adds\none, and its check counts five from there. It reports and gates nothing.\n\nLIVE is yes, no, or ? when the lookup failed (unknown, not broken). A reading\nis reused for up to a minute; a fresh one spends the account's DNS check budget\n(429 rate_limited past it). --json prints core's body unchanged."
+          "long": "Check the hostname the account uses as its SPF include. The platform's SPF\nhostname needs one valid SPF record. A provider hostname needs one SPF record\nthat authorizes the platform through a positive include or an effective redirect.\n\nEach selector set's two names under its target must lead, through CNAMEs, to\nthe paired oe1 and oe2 names within five hops. Keep those chains to four when\ncustomer domains point at those names, since their own alias adds a hop.\n\nLIVE is yes, no, or ? when the lookup failed (unknown, not broken). A reading\nis reused for up to a minute; a fresh one spends the account's DNS check budget\n(429 rate_limited past it). --json prints core's body unchanged."
         },
         {
           "name": "spf-include",
           "path": "openemail accounts spf-include",
           "usage": "openemail accounts spf-include",
           "short": "Set or clear the SPF include the account's domains name in bounce mode sender",
-          "long": "The hostname the account's domains authorize at their apex with\n`include:<hostname>` while in bounce mode sender (`domains update <domain>\n--bounce sender`). The hostname's own SPF record must include the platform's;\n`accounts sending-health <accountId>` checks that it does. Setting it needs the\naccount's sending modes open (an operator's `accounts update --sending-modes\ntrue`) and a key minted without rights. There is no read of its own: the value\nshows in `accounts get`.",
+          "long": "The hostname the account's domains authorize at their apex with\n`include:<hostname>` in bounce mode sender (`domains update <domain>\n--bounce sender`). Use the platform's SPF hostname directly or a provider\nhostname whose SPF record authorizes the platform through an include or\nredirect. `accounts sending-health <accountId>` checks the selected hostname.\nSetting it needs the account's sending modes open (an operator's `accounts\nupdate <accountId> --sending-modes true`) and a key minted without rights.\nThe stored value appears in `accounts get`.",
           "commands": [
             {
               "name": "clear",

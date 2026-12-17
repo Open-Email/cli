@@ -189,9 +189,9 @@ account then sets what its domains name, and each domain picks its modes.
 openemail accounts update "$ACC" --sending-modes true
 openemail accounts get "$ACC"                # Sending modes: yes
 
-# 2. The account, with an account key minted without rights: the SPF include
-#    its domains name at their apex. That host's own SPF record must include
-#    the platform's.
+# 2. With an account key minted without rights, set the SPF include its
+#    domains name at their apex. A provider hostname needs one SPF record
+#    that authorizes the platform through an include or redirect.
 openemail accounts spf-include set spf.provider.com
 
 # 3a. Either a selector set: the provider's own selector names under one of
@@ -222,7 +222,9 @@ openemail accounts sending-health "$ACC"
   domain's SPF record at its apex must include the account's include. Add
   `include:spf.provider.com` to the SPF record the domain already publishes,
   before its `all`; a second SPF record breaks SPF. `domains dns` prints that
-  under the table.
+  under the table. The account can also use the platform's SPF hostname
+  directly. `accounts sending-health` then checks that the platform hostname
+  publishes one valid SPF record.
 - `--dkim set:<id>`: each customer domain keeps a CNAME at
   `gm0._domainkey.customer.com` to `gm0._domainkey.provider.com` (and the same
   for `gm1`). A chain counts as live when it reaches the paired platform name
@@ -243,8 +245,8 @@ openemail accounts sending-health "$ACC"
   `dkim-keys get`. It is one TXT record: a value over 255 characters goes in
   as several strings of that one record, and quotes inside the value break it.
   The private key is read from `--private-key-file` only (`-` for a pipe, never
-  a terminal) and is never printed; an encrypted key is refused, so decrypt it
-  first (`openssl pkey -in key.pem -out plain.pem`).
+  a terminal) and is never printed. Decrypt an encrypted key first with
+  `openssl pkey -in key.pem -out plain.pem`. A remote API must use HTTPS.
 - A re-run of `domains create` never changes the modes of a domain that
   exists. It warns, and names the `domains update` that would.
 - On a domain that already sends, `domains update --bounce/--dkim` checks the

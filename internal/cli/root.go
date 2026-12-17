@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -487,8 +488,7 @@ func errorHint(ae *coreapi.APIError, mailboxBearer bool) string {
 	case "alias_sending_modes_exclusive":
 		return "a domain cannot be made an alias and given sending modes in one change: run the two as separate domains update commands"
 	case "sending_records_not_live":
-		d := domainInPath(ae.Path, "<domain>")
-		return fmt.Sprintf("publish the new mode's records first (openemail domains dns %s), then run the same update again", d)
+		return "publish the DNS records for the requested mode, then run the same update again"
 	case "domain_transition_in_progress":
 		// On a create core may have written the domain before its first
 		// advance lost the race (core's own text says so): a re-run
@@ -498,15 +498,21 @@ func errorHint(ae *coreapi.APIError, mailboxBearer bool) string {
 		}
 		return "the domain or its account changed while this ran, so nothing was written: run it again"
 	case "credential_rights":
-		// The CLI cannot mint a delegate, so whoever holds this key got it
-		// elsewhere; the remedy is a key minted without rights.
-		return "this key was minted with rights, and this needs a key minted without rights: create one with openemail keys create (using an unrestricted account key or a system key)"
+		// Core names a right or requires a key minted without rights. A null
+		// requirement means Core has yet to classify the route for delegates.
+		required, defined := ae.Extra["required"]
+		right, _ := required.(string)
+		switch {
+		case right == "unrestricted" || (defined && required == nil):
+			return "this operation needs a key minted without rights. Create one with openemail keys create (using an unrestricted account key or a system key)"
+		case right != "":
+			return fmt.Sprintf("use an account key with the %q right for this operation", right)
+		}
 	case "rate_limited":
-		// The sending-mode routes spend the account's DNS check budget; other
-		// routes answer this code for limits of their own.
-		p := apiPath(ae.Path)
-		if strings.HasSuffix(p, "/sending-health") || strings.HasPrefix(p, "/domains/") {
-			return "the account's DNS check budget is spent for now: try again in about a minute"
+		// Core's DNS budget always returns Retry-After: 60. Its identity
+		// unavailable handler can return the same code on these routes with 5.
+		if ae.Status == http.StatusTooManyRequests && ae.RetryAfterSeconds == 60 && !mailboxBearer && isDNSCheckBudgetRoute(ae.Method, ae.Path) {
+			return fmt.Sprintf("the account's DNS check budget is spent for now. Try again in %s", waitWords(ae.RetryAfterSeconds))
 		}
 	case "source_is_self":
 		return "cannot fetch from this mailbox itself — pickup is for consolidating mail from other mailboxes or external providers"
@@ -519,6 +525,19 @@ func errorHint(ae *coreapi.APIError, mailboxBearer bool) string {
 // apiPath is a request path relative to /api/v1, whichever way it was kept.
 func apiPath(path string) string {
 	return "/" + strings.Trim(strings.TrimPrefix(path, "/api/v1"), "/")
+}
+
+func isDNSCheckBudgetRoute(method, path string) bool {
+	parts := strings.Split(strings.TrimPrefix(apiPath(path), "/"), "/")
+	switch method {
+	case http.MethodGet:
+		return len(parts) == 3 && parts[0] == "accounts" && parts[1] != "" && parts[2] == "sending-health"
+	case http.MethodPatch:
+		return len(parts) == 2 && parts[0] == "domains"
+	case http.MethodPost:
+		return len(parts) == 4 && parts[0] == "domains" && parts[1] != "" && parts[2] == "dns" && parts[3] == "check"
+	}
+	return false
 }
 
 // limitWords reads a cap core sent as a number.

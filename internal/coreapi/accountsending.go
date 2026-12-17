@@ -3,6 +3,7 @@ package coreapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 )
 
@@ -156,9 +157,53 @@ func (c *Client) CreateAccountDkimKey(ctx context.Context, accountID, selector, 
 		contentType: "application/json",
 	}, &out)
 	if err != nil {
-		return nil, err
+		return nil, dkimImportError(err)
 	}
 	return &out, nil
+}
+
+// A proxy or server can reflect the request in its diagnostics. Keep only
+// known codes and structured details that cannot include the private key.
+func dkimImportError(err error) error {
+	ae, ok := asAPIError(err)
+	if !ok {
+		switch {
+		case errors.Is(err, context.Canceled):
+			return context.Canceled
+		case errors.Is(err, context.DeadlineExceeded):
+			return context.DeadlineExceeded
+		default:
+			return errors.New("DKIM key import failed before a valid response was received")
+		}
+	}
+	safe := &APIError{Status: ae.Status, Method: ae.Method, Path: ae.Path}
+	switch ae.Code {
+	case "invalid_dkim_key":
+		safe.Code = ae.Code
+		switch reason := strField(ae.Extra["reason"]); reason {
+		case "not_pem", "not_private_key", "encrypted", "not_rsa", "key_size",
+			"malformed_key", "unsupported_key", "inconsistent_key":
+			safe.Extra = map[string]any{"reason": reason}
+		}
+	case "dkim_key_limit_reached":
+		safe.Code = ae.Code
+		if limit, ok := ae.Extra["limit"].(float64); ok {
+			safe.Extra = map[string]any{"limit": limit}
+		}
+	case "credential_rights":
+		safe.Code = ae.Code
+		if strField(ae.Extra["required"]) == "unrestricted" {
+			safe.Extra = map[string]any{"required": "unrestricted"}
+		}
+	case "validation_failed":
+		safe.Code = ae.Code
+		safe.Message = "check the selector and private key file"
+	case "dkim_selector_reserved", "dkim_not_configured", "sending_modes_disabled",
+		"account_deleted", "not_found", "account_credentials_required", "insufficient_scope",
+		"unauthorized", "forbidden", "rate_limited", "temporary_failure", "internal_error":
+		safe.Code = ae.Code
+	}
+	return safe
 }
 
 // ListAccountDkimKeys returns every key, oldest first (unpaginated).
