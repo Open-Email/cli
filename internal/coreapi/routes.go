@@ -93,6 +93,9 @@ type ArchiveNotAppliedError struct {
 	// re-create answers the existing group as it stands and applies none of
 	// its tuning fields, so the version of core is not the cause.
 	Create bool
+	// DestinationType is the answered route's type. On a non-group route the
+	// message says archive is for groups, since a newer core refuses it there.
+	DestinationType string
 }
 
 func (e *ArchiveNotAppliedError) Error() string {
@@ -101,6 +104,11 @@ func (e *ArchiveNotAppliedError) Error() string {
 		done = "the route was created"
 	}
 	switch {
+	case e.Reported == nil && e.DestinationType != "" && e.DestinationType != "group":
+		// Upgrading core would not make this work: one with the switch refuses
+		// archive on a non-group route.
+		return fmt.Sprintf("core ignored archive=%t for %s (%s): archive applies only to group routes, and this is a %s route (a core with the switch, core#1146 or later, refuses it)",
+			e.Requested, e.Address, done, e.DestinationType)
 	case e.Reported == nil:
 		return fmt.Sprintf("core ignored archive=%t for %s (%s): the group archive switch needs core#1146 or later",
 			e.Requested, e.Address, done)
@@ -134,7 +142,7 @@ func checkArchive(r *Route, address string, requested *bool, create bool) error 
 	if r.Address != "" {
 		address = r.Address
 	}
-	return &ArchiveNotAppliedError{Address: address, Requested: *requested, Reported: r.Archive, Create: create}
+	return &ArchiveNotAppliedError{Address: address, Requested: *requested, Reported: r.Archive, Create: create, DestinationType: r.DestinationType}
 }
 
 // ListRoutes lists routes, optionally filtered by domain, mailbox, and/or

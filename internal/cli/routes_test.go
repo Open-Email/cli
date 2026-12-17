@@ -261,7 +261,18 @@ func TestRouteArchiveEchoErrors(t *testing.T) {
 func TestRouteArchiveTrueOnAnOldCoreFails(t *testing.T) {
 	oldCore := func(typ string) *httptest.Server {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.Copy(io.Discard, r.Body)
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			// Such a core strips archive, so archive alone is an empty patch.
+			if r.Method == http.MethodPatch {
+				delete(body, "archive")
+				if len(body) == 0 {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = io.WriteString(w, `{"error":"empty_patch"}`)
+					return
+				}
+			}
 			route := map[string]any{
 				"address": "team@x.test", "domain": "x.test", "destinationType": typ,
 				"mailboxId": nil, "webhookUrl": nil, "remoteAddress": nil, "paced": false, "createdAt": 1,
@@ -285,13 +296,16 @@ func TestRouteArchiveTrueOnAnOldCoreFails(t *testing.T) {
 	}{
 		{"create group", "group", newRouteCreateCmd, []string{"team@x.test", "--type", "group", "--archive=true"}},
 		{"create mailbox", "mailbox", newRouteCreateCmd, []string{"team@x.test", "--type", "mailbox", "--mailbox", "01MAILBOX", "--archive=true"}},
-		{"update group", "group", newRouteUpdateCmd, []string{"team@x.test", "--archive=true"}},
-		{"update mailbox", "mailbox", newRouteUpdateCmd, []string{"team@x.test", "--archive"}},
+		{"update group", "group", newRouteUpdateCmd, []string{"team@x.test", "--archive=true", "--paced"}},
+		{"update mailbox", "mailbox", newRouteUpdateCmd, []string{"team@x.test", "--archive", "--paced"}},
 	} {
 		err := runRouteCmd(t, tc.make, oldCore(tc.typ).URL, tc.args...)
 		if err == nil || !strings.Contains(err.Error(), "core ignored archive=true") ||
 			!strings.Contains(err.Error(), "core#1146 or later") {
 			t.Fatalf("%s: want the ignored switch and the requirement named, got %v", tc.name, err)
+		}
+		if onlyGroups := strings.Contains(err.Error(), "applies only to group routes"); onlyGroups != (tc.typ != "group") {
+			t.Fatalf("%s: group-only note = %t: %v", tc.name, onlyGroups, err)
 		}
 		if strings.Contains(err.Error(), "routes update") {
 			t.Fatalf("%s: an update cannot fix an old core: %v", tc.name, err)

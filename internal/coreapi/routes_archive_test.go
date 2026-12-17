@@ -239,7 +239,19 @@ func TestUpdateRouteArchiveEchoCheck(t *testing.T) {
 func oldCoreRoute(t *testing.T, typ string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		// A core without the switch strips the unknown key, so a PATCH that
+		// carried archive alone is empty to it (core main routes.ts, empty_patch).
+		if r.Method == http.MethodPatch {
+			delete(body, "archive")
+			if len(body) == 0 {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = io.WriteString(w, `{"error":"empty_patch"}`)
+				return
+			}
+		}
 		route := map[string]any{
 			"address": "team@x.test", "domain": "x.test", "destinationType": typ,
 			"mailboxId": nil, "webhookUrl": nil, "remoteAddress": nil, "paced": false, "createdAt": 1,
@@ -285,10 +297,16 @@ func TestArchiveTrueOnAnOldCoreFails(t *testing.T) {
 					!strings.Contains(msg, "core#1146 or later") || !strings.Contains(msg, "created") {
 					t.Fatalf("create error = %s", msg)
 				}
+				// On a non-group route a core with the switch refuses archive, so
+				// the message must not read as "upgrade core and it works".
+				if onlyGroups := strings.Contains(msg, "applies only to group routes"); onlyGroups != (typ != "group") {
+					t.Fatalf("create %s error, group-only note = %t: %s", typ, onlyGroups, msg)
+				}
 			})
 			t.Run(fmt.Sprintf("update %s archive=%t", typ, requested), func(t *testing.T) {
+				// Paired with paced: archive alone is an empty patch to such a core.
 				r, err := testClient(t, oldCoreRoute(t, typ).URL).UpdateRoute(context.Background(), "team@x.test",
-					map[string]any{"archive": requested})
+					map[string]any{"archive": requested, "paced": true})
 				var na *ArchiveNotAppliedError
 				if !errors.As(err, &na) {
 					t.Fatalf("want ArchiveNotAppliedError, got %v", err)
@@ -301,7 +319,17 @@ func TestArchiveTrueOnAnOldCoreFails(t *testing.T) {
 					!strings.Contains(msg, "core#1146 or later") || !strings.Contains(msg, "rest of the update") {
 					t.Fatalf("update error = %s", msg)
 				}
+				if onlyGroups := strings.Contains(msg, "applies only to group routes"); onlyGroups != (typ != "group") {
+					t.Fatalf("update %s error, group-only note = %t: %s", typ, onlyGroups, msg)
+				}
 			})
 		}
+	}
+	// archive alone: such a core answers empty_patch, which surfaces as is.
+	_, err := testClient(t, oldCoreRoute(t, "group").URL).UpdateRoute(context.Background(), "team@x.test",
+		map[string]any{"archive": false})
+	var na *ArchiveNotAppliedError
+	if err == nil || errors.As(err, &na) || !strings.Contains(err.Error(), "empty_patch") {
+		t.Fatalf("archive-only update on an old core: want its empty_patch, got %v", err)
 	}
 }

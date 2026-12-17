@@ -532,8 +532,8 @@ openemail routes get sales@example.com --json | jq -e '.archive == false' >/dev/
   openemail routes members add sales@example.com ann@example.com bob@partner.example
 
 # sales@ already receives mail: convert it with its archive still on, add the
-# members (the mailbox it reaches today too, if that should keep the mail),
-# and switch the archive off last.
+# members (and, if the mailbox it reaches today should keep receiving, an
+# address that routes to that mailbox), and switch the archive off last.
 openemail routes update sales@example.com --type group
 openemail routes members add sales@example.com ann@example.com bob@partner.example
 openemail routes update sales@example.com --archive=false
@@ -548,8 +548,8 @@ a plain alias. With `--archive=false` the members still receive everything and t
 persona can still send as the group, but no copy is stored. Switching it off later
 stops new copies; what the persona already holds stays.
 
-Until it has members, a group whose archive is off refuses mail with `550 5.2.4`
-(core#1146), so add the members right away. Add them only once `routes get`
+Until it has members, a group whose archive is off refuses mail with a permanent
+550 (core#1146), so add the members right away. Add them only once `routes get`
 reports `archive` as `false`: members added to a group that still archives start
 receiving mail while the persona keeps a copy of each message. For an address that
 already receives mail, the order is the other way round, members first and the
