@@ -2412,7 +2412,7 @@
           "name": "check",
           "path": "openemail deliver check",
           "usage": "openemail deliver check --to <address> [flags]",
-          "short": "RCPT-time recipient pre-flight (200 accepted / 404 unknown / 403 receiving_disabled|sender_blocked)",
+          "short": "RCPT-time recipient pre-flight (200 accepted / 404 unknown / 403 receiving_disabled|sender_blocked|group_empty)",
           "flags": [
             {
               "name": "from",

@@ -24,7 +24,7 @@ func newDeliverCheckCmd(a *app) *cobra.Command {
 	var to, from, ip, ptr, helo string
 	cmd := &cobra.Command{
 		Use:   "check --to <address>",
-		Short: "RCPT-time recipient pre-flight (200 accepted / 404 unknown / 403 receiving_disabled|sender_blocked)",
+		Short: "RCPT-time recipient pre-flight (200 accepted / 404 unknown / 403 receiving_disabled|sender_blocked|group_empty)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := a.authedClient()
@@ -50,8 +50,7 @@ func newDeliverCheckCmd(a *app) *cobra.Command {
 				// sender_blocked is the third meaning of 403 (an address-list rule
 				// refused this MAIL FROM, so the verdict depends on --from) and is
 				// as much a verdict as the other two.
-				switch code := coreapi.Code(err); code {
-				case "unknown_address", "receiving_disabled", "sender_blocked":
+				if code := coreapi.Code(err); isRecipientVerdict(code) {
 					a.out.Emit(map[string]any{"accepted": false, "reason": code}, func(w io.Writer) {
 						a.out.Warnf("recipient %s rejected: %s", to, code)
 					})
@@ -130,4 +129,16 @@ func newDeliverInboundCmd(a *app) *cobra.Command {
 func insufficientScopeHint() string {
 	return "this credential may not run the RCPT gate — a mailbox app password cannot; " +
 		"use an account or system key. No recipient verdict was reached"
+}
+
+// isRecipientVerdict reports whether a /deliver/check error code is core's
+// verdict on the recipient (or on this sender to it), which deliver check
+// renders as accepted:false, rather than a failure to judge at all.
+// group_empty is a group with no members and its archive off (core#1146).
+func isRecipientVerdict(code string) bool {
+	switch code {
+	case "unknown_address", "receiving_disabled", "sender_blocked", "group_empty":
+		return true
+	}
+	return false
 }
