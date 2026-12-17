@@ -13959,7 +13959,7 @@
             "type": "string"
           },
           "archive": {
-            "description": "Group routes only: whether the persona keeps a copy of every message the group admits (default true). With false the group still delivers to its members and the persona can still send as the group, but no copy is stored for it, even when the group has no members. Change it with PATCH; it affects the next message, and what the persona already holds stays",
+            "description": "Group routes only: whether the persona keeps a copy of every message the group admits (default true). With false the group still delivers to its members and the persona can still send as the group, but no copy is stored for it, even when the group has no members. Change it with PATCH; it is read when the fan-out runs, so mail whose fan-out has not run yet follows the new value, while an archive copy the fan-out already produced (still queued, or waiting while the persona's receiving is paused) is still stored, and what the persona already holds stays",
             "type": "boolean"
           },
           "createdAt": {
@@ -35964,7 +35964,7 @@
               "schema": {
                 "properties": {
                   "archive": {
-                    "description": "Group routes only: whether the group's persona keeps a copy of every message the group admits. Takes effect for the next message; what the persona already holds stays. With false the group still delivers to its members and its persona can still send as the group.",
+                    "description": "Group routes only: whether the group's persona keeps a copy of every message the group admits. Read when the group's fan-out runs: mail already accepted whose fan-out has not run yet follows the new value, while an archive copy the fan-out already produced (still queued, or waiting while the persona's receiving is paused) is still stored; what the persona already holds stays. With false the group still delivers to its members and its persona can still send as the group.",
                     "type": "boolean"
                   },
                   "destinationType": {
