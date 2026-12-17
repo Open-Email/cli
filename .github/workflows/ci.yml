@@ -22,6 +22,8 @@ jobs:
         run: go build ./...
       - name: test
         run: go test -race ./...
+      - name: release state
+        run: ./scripts/release-state.sh check && ./scripts/release-state.test.sh
 
   windows-credentials:
     name: Windows credential tests

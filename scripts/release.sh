@@ -12,7 +12,7 @@
 # So this refuses before it tags, and verifies after it publishes. The checks
 # are the point; the tagging is three lines.
 #
-# Usage:  scripts/release.sh v0.2.1  [-m "optional tag message"]
+# Usage:  scripts/release.sh [v0.2.1]  [-m "optional tag message"]   (the version waiting in releases.json when none is given)
 set -euo pipefail
 
 REPO="Open-Email/cli"
@@ -24,8 +24,10 @@ ok()  { printf '\033[32m✓\033[0m %s\n' "$*"; }
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
 VERSION="${1:-}"
-[ -n "$VERSION" ] || die "usage: $0 vX.Y.Z [-m message]"
-shift
+# With no version given, the one waiting for its release in releases.json,
+# which make prepare worked out from the notes (docs/RELEASING.md).
+case "$VERSION" in -*|"") VERSION="$(./scripts/release-state.sh waiting)" ;; *) shift ;; esac
+[ -n "$VERSION" ] || die "no version waits in releases.json: make prepare first (usage: $0 [vX.Y.Z] [-m message])"
 MESSAGE=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -62,6 +64,12 @@ if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null \
   die "tag $VERSION already exists — pick another version"
 fi
 ok "$VERSION is unused"
+
+# The release says what it carries: its notes are releases.json's, made from
+# the waiting notes by `make prepare` and merged before this runs, and no note
+# waits outside them. The workflow makes the GitHub release of them.
+./scripts/release-state.sh ready "$VERSION" || die "prepare the notes first: make prepare VERSION=$VERSION, then merge releases.json"
+ok "its notes are in releases.json"
 
 # The check that would have stopped v0.2.0 being cut from a broken tree. Matched
 # on the SHA, not just "the latest run", so a green run for an OLDER commit
@@ -143,3 +151,5 @@ ok "checksum matches for $asset"
 say "$VERSION is live"
 echo "  brew upgrade open-email/tap/openemail"
 echo "  https://github.com/${REPO}/releases/tag/${VERSION}"
+echo
+echo "  Next: make publish VERSION=${VERSION}, and merge releases.json: the docs show a version once it says it is out."

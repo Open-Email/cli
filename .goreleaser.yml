@@ -87,6 +87,9 @@ release:
   draft: false
   prerelease: auto
 
+# The release workflow passes --release-notes (the version's notes in
+# releases.json), so goreleaser writes no changelog of its own; this only
+# serves `make snapshot`.
 changelog:
   sort: asc
   filters:
