@@ -17,6 +17,11 @@
           "ref": "Open-Email/cli#90"
         },
         {
+          "kind": "new",
+          "text": "`--json` output carries what the API added since 0.8.0, such as an account's `billingHold` and where a mailbox credential was made (`source`).",
+          "ref": "#84"
+        },
+        {
           "kind": "changed",
           "text": "A refusal around a shared MX hostname (`mx_host_unavailable`, `alias_mx_host_exclusive`, `domain_has_mx_hostname`, `domain_uses_mx_host`, `hostname_in_use`) says what to do next and names the refused domain.",
           "ref": "Open-Email/cli#90"
