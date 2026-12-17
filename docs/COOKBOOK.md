@@ -150,11 +150,12 @@ openemail domains dns customer.com
   The MX row counts it as live only once that claim is verified; until then
   only OpenEmail's MX host does, and the note under the table of
   `domains dns` says so.
-- The MX proof needs every MX record of the domain to name the hostname, with
-  no other host beside it (OpenEmail's included) and no CNAME at the name. The
-  claiming domain must have proven its own control: its claim is verified, or
-  that domain was not itself created through an MX proof. Otherwise the refusal
-  is the usual one, with the TXT record to publish.
+- The MX proof needs one MX record of the domain to name the hostname. Other
+  hosts beside it (a backup MX of the customer's own, or OpenEmail's) change
+  nothing, but a null MX or a CNAME at the name fails it. The claiming domain
+  must have proven its own control: its claim is verified, or that domain was
+  not itself created through an MX or DKIM proof. Otherwise the refusal is the
+  usual one, with the TXT record to publish.
 - Re-running `domains create customer.com` without `--mx-host` proves with the
   hostname the domain stores. No re-run changes it: one that passes `--mx-host`
   has that hostname checked and used for the proof, but not stored.
@@ -175,6 +176,99 @@ While any domain names it, `mx.provider.com` cannot be released or replaced
 which domains still do. A domain that names one cannot claim an mx hostname of its
 own (`domain_uses_mx_host`), and one that has its own cannot name another's
 (`domain_has_mx_hostname`).
+
+## Sending modes: a provider's own SPF, DKIM and return path
+
+A provider whose customers' domains keep the provider's own sending records
+(its SPF include, its DKIM selector names, its own return path) runs those
+domains in **sending modes**. An operator opens them on the account once; the
+account then sets what its domains name, and each domain picks its modes.
+
+```sh
+# 1. Operator, with a system key: open sending modes on the account.
+openemail accounts update "$ACC" --sending-modes true
+openemail accounts get "$ACC"                # Sending modes: yes
+
+# 2. With an account key minted without rights, set the SPF include its
+#    domains name at their apex. A provider hostname needs one SPF record
+#    that authorizes the platform through an include or redirect.
+openemail accounts spf-include set spf.provider.com
+
+# 3a. Either a selector set: the provider's own selector names under one of
+#     its domains, paired with the platform's oe1 and oe2. Keep the id.
+SET=$(openemail --json accounts selector-sets create \
+  --target provider.com --oe1 gm0 --oe2 gm1 | jq -er .id)
+#     Then publish once, at gm0._domainkey.provider.com and
+#     gm1._domainkey.provider.com, a CNAME to the paired platform name
+#     (step 6 names it).
+
+# 3b. Or the provider's own key, signing under its own selector.
+openemail accounts dkim-keys import s2026 --private-key-file key.pem
+
+# 4. Each customer domain names its modes.
+openemail domains create customer.com --send-only --bounce sender --dkim "set:$SET"
+openemail domains update other.com --bounce sender --dkim "set:$SET"   # one that exists
+
+# 5. The records the modes ask for, and whether each is live.
+openemail domains dns customer.com
+
+# 6. The provider's half: the include's record and each set's two chains.
+openemail accounts sending-health "$ACC"
+```
+
+- `--bounce sender` keeps the envelope sender as submitted, so bounces go to
+  the provider's own systems and the platform learns nothing of them: no
+  suppression and no delivery events from bounces that arrive later. The
+  domain's SPF record at its apex must include the account's include. Add
+  `include:spf.provider.com` to the SPF record the domain already publishes,
+  before its `all`; a second SPF record breaks SPF. `domains dns` prints that
+  under the table. The account can also use the platform's SPF hostname
+  directly. `accounts sending-health` then checks that the platform hostname
+  publishes one valid SPF record.
+- `--dkim set:<id>`: each customer domain keeps a CNAME at
+  `gm0._domainkey.customer.com` to `gm0._domainkey.provider.com` (and the same
+  for `gm1`). A chain counts as live when it reaches the paired platform name
+  within five hops counted from the customer's alias, so keep the provider's
+  half to four. `domains dns` names the platform name each alias must reach
+  and, when the check fails, the chain it found.
+- The same CNAME proves control at `domains create`, so a customer domain
+  whose aliases already point into the set needs no `_openemail` TXT record.
+  One alias is enough, and only its first hop is read: it must be a CNAME at
+  the alias name itself (not one a DNAME above it makes) to the same alias
+  under the set's target. A CNAME straight to OpenEmail's `oe1`/`oe2` name
+  proves nothing. The target must have proven its own control by its TXT
+  record (or have been created by an operator), and the domain must not be the
+  target itself. A re-run without `--dkim` proves with the set the domain
+  stores.
+- `--dkim key:<id>`: each domain publishes the key's TXT record at
+  `s2026._domainkey.customer.com`, printed by `dkim-keys import` and
+  `dkim-keys get`. It is one TXT record: a value over 255 characters goes in
+  as several strings of that one record, and quotes inside the value break it.
+  The private key is read from `--private-key-file` only (`-` for a pipe, never
+  a terminal) and is never printed. Decrypt an encrypted key first with
+  `openssl pkey -in key.pem -out plain.pem`. A remote API must use HTTPS.
+- A re-run of `domains create` never changes the modes of a domain that
+  exists. It warns, and names the `domains update` that would.
+- On a domain that already sends, `domains update --bounce/--dkim` checks the
+  new mode's records live first. Until they are published it refuses
+  (`sending_records_not_live`) and prints them; publish them and run the same
+  update again. Moving back to `default` needs no gate.
+- A domain-scoped key reaches none of the `accounts` commands above, and on a
+  domain may ask only for the default modes. Setting the include, and making
+  or deleting a key or set, need an account key minted without rights, or a
+  system key (`credential_rights` otherwise).
+- `selector-sets create` and `dkim-keys import` make a new set or key on
+  every run and are not retried after a 503: list before running one again.
+  Sets and keys are immutable; to change one, make a new one, move the domains,
+  then delete the old one.
+- A key or set cannot be deleted while any domain names it
+  (`dkim_key_in_use`, `selector_set_in_use`). After moving the last domain
+  off, wait ten minutes before deleting it, or relays may send that domain's
+  mail unsigned.
+- Closing the gate (`--sending-modes false`) is refused while any domain uses
+  a mode (`sending_modes_in_use`). The include, keys and sets stay stored.
+- `domains dmarc` recognizes only the platform's own selectors, so mail a
+  domain signs under a key or set is classed there as a third party's.
 
 ## Send a message
 

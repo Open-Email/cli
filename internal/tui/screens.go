@@ -79,6 +79,10 @@ func domainsDesc() resourceDesc {
 				// Another domain's vanity mx hostname, named as this domain's
 				// MX guidance (core#1068).
 				{k: "mx host", v: strOr(d.MxHost, "—")},
+				// The sending modes (core#1068): where its bounces go and
+				// which key signs it.
+				{k: "bounce", v: bounceOr(d.Bounce)},
+				{k: "dkim", v: dkimModeOr(d.DKIM)},
 				{k: "fbl", v: yn(d.FBL)},
 				{k: "dmarc ingestion", v: yn(d.DMARC)},
 				{k: "account", v: strOr(d.AccountID, "platform (no account)")},
@@ -631,6 +635,10 @@ func accountsDesc() resourceDesc {
 				// four screens is how accounts end up half-provisioned.
 				{k: "storage pool", v: storagePoolOr(a.StorageLimitBytes)},
 				{k: "vanity hostnames", v: yn(a.VanityHosts)},
+				// core#1068: the operator gate and the include the account's
+				// domains name in bounce mode sender.
+				{k: "sending modes", v: sendingModesOr(a.SendingModes)},
+				{k: "spf include", v: strOr(a.SpfInclude, "none")},
 				{k: "created", v: fmtEpoch(a.CreatedAt)},
 				{k: "last activity", v: accountActivityOr(a)},
 			}
@@ -1113,4 +1121,29 @@ func trafficDesc(domain string) resourceDesc {
 			}},
 		},
 	}
+}
+
+// sendingModesOr reads the sending-modes gate; nil is a core that predates
+// it, which is not "no".
+func sendingModesOr(v *bool) string {
+	if v == nil {
+		return "not reported"
+	}
+	return yn(*v)
+}
+
+// bounceOr and dkimModeOr read a domain's sending modes; empty is a core
+// that predates them.
+func bounceOr(v string) string {
+	if v == "" {
+		return "not reported"
+	}
+	return v
+}
+
+func dkimModeOr(m *coreapi.DomainDkimMode) string {
+	if m == nil {
+		return "not reported"
+	}
+	return m.String()
 }

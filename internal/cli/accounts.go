@@ -16,7 +16,7 @@ import (
 func newAccountsCmd(a *app) *cobra.Command {
 	short := "Manage tenant accounts (system callers only for create/list)"
 	if eagerProfileRole() != coreapi.PrincipalSystem {
-		short = "Show tenant account details and sending usage"
+		short = "Show tenant account details and sending usage, and manage sending modes"
 	}
 	cmd := &cobra.Command{
 		Use:     "accounts",
@@ -43,6 +43,10 @@ func newAccountsCmd(a *app) *cobra.Command {
 		newAccountDeleteCmd(a),
 		restoreCmd,
 		newRetentionCmd(a, retentionAccount),
+		newAccountSendingHealthCmd(a),
+		newAccountSpfIncludeCmd(a),
+		newAccountDkimKeysCmd(a),
+		newAccountSelectorSetsCmd(a),
 	)
 	return cmd
 }
@@ -315,11 +319,28 @@ func printAccount(w io.Writer, p *Printer, acc *coreapi.Account) {
 		// The plan gate, not the state: "yes" means mailboxes MAY opt in, never
 		// that any has. `mailboxes get` answers for a mailbox.
 		{"Semantic search", boolYN(acc.Semantic)},
+		// core#1068: the operator gate, and the include its domains name in
+		// bounce mode sender. A core that predates the gate reports nothing,
+		// which is not "no".
+		{"Sending modes", fmtSendingModesGate(acc.SendingModes)},
+		{"SPF include", strOr(acc.SpfInclude, "none")},
 		{"Created", fmtEpoch(acc.CreatedAt)},
 		// Any identity, any protocol — the stamp an offboarding decision reads,
 		// and not credentials' lastUsedAt, which frontend caching under-reports.
 		{"Last activity", fmtAccountActivity(acc)},
 	})
+}
+
+// fmtSendingModesGate reads the operator gate: open, closed, or not reported
+// by a core that predates it.
+func fmtSendingModesGate(v *bool) string {
+	if v == nil {
+		return "not reported"
+	}
+	if *v {
+		return "yes"
+	}
+	return "no (an operator opens it: accounts update <id> --sending-modes true)"
 }
 
 // fmtAccountSendState mirrors fmtSendState's reasoning — a freeze is something
@@ -392,6 +413,7 @@ func newAccountUpdateCmd(a *app) *cobra.Command {
 		semantic                            string
 		maxTemplates                        string
 		noticeLanguage                      string
+		sendingModes                        string
 	)
 	cmd := &cobra.Command{
 		Use:     "update <accountId>",
@@ -528,8 +550,20 @@ func newAccountUpdateCmd(a *app) *cobra.Command {
 					return usageError(fmt.Errorf("--notice-language %q is not a language tag (like de, fr or pt-br), or 'default' for English", noticeLanguage))
 				}
 			}
+			// The sending-modes GATE (core#1068). Opening it lets the tenant
+			// set its SPF include, import DKIM keys, make selector sets and
+			// put its domains in those modes. Closing it is refused (409
+			// sending_modes_in_use) while any domain still uses one; what the
+			// account stored stays, inert.
+			if cmd.Flags().Changed("sending-modes") {
+				v, perr := parseBoolFlag("--sending-modes", sendingModes)
+				if perr != nil {
+					return usageError(perr)
+				}
+				patch["sendingModes"] = v
+			}
 			if len(patch) == 0 {
-				return usageError(errors.New("nothing to update: pass --name, --max-mailboxes, --send-*-per-day, --*-creates-per-day, --storage-limit, --vanity-hosts, --semantic, --max-mail-templates or --notice-language (to hold or stop sending: openemail admin hold account)"))
+				return usageError(errors.New("nothing to update: pass --name, --max-mailboxes, --send-*-per-day, --*-creates-per-day, --storage-limit, --vanity-hosts, --semantic, --sending-modes, --max-mail-templates or --notice-language (to hold or stop sending: openemail admin hold account)"))
 			}
 			acc, err := client.UpdateAccount(cmd.Context(), args[0], patch)
 			if err != nil {
@@ -562,6 +596,8 @@ func newAccountUpdateCmd(a *app) *cobra.Command {
 	cmd.Flags().StringVar(&vanityHosts, "vanity-hosts", "", "may this account claim VANITY HOSTNAMES (its own mail./smtp./webmail./dav. names): true|false. Gates claiming only — turning it off never revokes hostnames already serving clients")
 	cmd.Flags().StringVar(&maxTemplates, "max-mail-templates", "", "stored mail templates this account may hold: a number, 'unlimited', or 'default' for the platform number (the vetting presets set it too)")
 	cmd.Flags().StringVar(&noticeLanguage, "notice-language", "", "the language platform mail about this account is written in for recipients with no identity here: a tag like de, or 'default' for English")
+	cmd.Flags().StringVar(&sendingModes, "sending-modes", "", "open SENDING MODES for this account (a system key only): true|false. Lets it set its SPF include, import DKIM keys, make selector sets, and put its domains in bounce mode sender or sign them with its own key or set. Closing is refused while any domain uses one")
+	registerEnumFlagCompletion(cmd, "sending-modes", "true", "false")
 	cmd.Flags().StringVar(&semantic, "semantic", "", "may this account's mailboxes enable SEMANTIC (meaning-based) search: true|false. The plan gate only — each mailbox still opts in for itself (openemail mailboxes update <id> --semantic true). Refused while a mailbox is still opted in")
 	return cmd
 }

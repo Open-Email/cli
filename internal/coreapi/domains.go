@@ -49,8 +49,9 @@ type Domain struct {
 	// never activated. Also not an enforcement state, and mutually exclusive
 	// with SendOnly (400 send_receive_exclusive).
 	ReceiveOnly bool `json:"receiveOnly"`
-	// SendVerified is the EARNED half of sendability: true once the bounce CNAME
-	// and both DKIM CNAMEs were proven live by `POST /domains`. false means
+	// SendVerified is the EARNED half of sendability: true once the bounce and
+	// DKIM records of the domain's sending modes (by default the oe-bounce
+	// CNAME and both DKIM CNAMEs) were proven live by `POST /domains`. false means
 	// "publish DNS", never "stopped". Only a system key may assert or revoke it.
 	SendVerified bool `json:"sendVerified"`
 	// SendHold is this domain's OWN operator enforcement: nil = none,
@@ -96,13 +97,26 @@ type Domain struct {
 	// guidance only: mail reaching the platform MX is delivered whatever it
 	// says, and a send-only domain is offered no MX at all. Owner-writable
 	// (PATCH; a re-POST of an existing domain never changes it). It is also the
-	// second way to prove control at create: every MX of the domain naming it
-	// stands in for the ownership TXT.
-	MxHost       *string    `json:"mxHost"`
-	DNSStatus    *DNSStatus `json:"dnsStatus"`
-	DNSCheckedAt *int64     `json:"dnsCheckedAt"`
-	AccountID    *string    `json:"accountId"`
-	CreatedAt    int64      `json:"createdAt"`
+	// second way to prove control at create: an MX record of the domain naming
+	// it stands in for the ownership TXT (one is enough, beside other hosts).
+	MxHost *string `json:"mxHost"`
+	// Bounce is where the domain's bounces go (core#1068 sending modes):
+	// "default" rewrites the envelope sender to `oe-bounce.<domain>`, so
+	// bounces come back to the platform; "sender" keeps the envelope sender as
+	// submitted, so bounces go to the account's own systems and the domain's
+	// apex SPF must include the account's SPF include. Empty only from a core
+	// that predates the field, so --json does not invent a mode it never sent.
+	Bounce string `json:"bounce,omitempty"`
+	// DKIM is which key signs the domain's mail: the platform's ("default"),
+	// one of the account's own keys ({key}), or the platform's under one of
+	// the account's selector sets ({selectorSet}). Nil only from a core that
+	// predates the field. A re-POST of an existing domain never changes either
+	// mode; UpdateDomain does.
+	DKIM         *DomainDkimMode `json:"dkim,omitempty"`
+	DNSStatus    *DNSStatus      `json:"dnsStatus"`
+	DNSCheckedAt *int64          `json:"dnsCheckedAt"`
+	AccountID    *string         `json:"accountId"`
+	CreatedAt    int64           `json:"createdAt"`
 
 	// The derived answers, so a client rendering an onboarding checklist does
 	// not have to know which combination of the four fields means what. There
@@ -163,6 +177,13 @@ type DNSRecord struct {
 	// whose claim is still pending; Purpose says so), ONLY these values count
 	// as live until it is.
 	Accept []string `json:"accept,omitempty"`
+	// Reaches is set only on a selector-set alias record: the platform DKIM
+	// name (`oe1.` or `oe2.` under the deployment's DKIM root) the alias must
+	// reach through its CNAME chain. Value is the reseller's name the alias
+	// normally points at, so a client that prints Value alone hides the hop
+	// that decides the verdict. When the domain is the set's own target, Value
+	// and Reaches are the same name.
+	Reaches string `json:"reaches,omitempty"`
 }
 
 // DNSRecordCheck is a DNSRecord plus what the resolver actually returned. OK is
@@ -239,12 +260,18 @@ type DomainCreateInput struct {
 	// MxHost names another domain's vanity `mx` hostname as this domain's MX
 	// guidance (see Domain.MxHost); nil omits it. Judged before ownership, so
 	// a name the account cannot use is 400 mx_host_unavailable whatever the
-	// DNS says. When the ownership TXT is not live, every MX record of the
+	// DNS says. When the ownership TXT is not live, an MX record of the
 	// domain naming this hostname proves control instead, and a re-POST that
 	// omits it proves with the one the domain stores. A re-POST of a domain
 	// that exists never changes the stored value; UpdateDomain does.
-	MxHost    *string `json:"mxHost,omitempty"`
-	AccountID *string `json:"accountId,omitempty"`
+	MxHost *string `json:"mxHost,omitempty"`
+	// Bounce and DKIM are the domain's sending modes (see Domain.Bounce and
+	// Domain.DKIM); empty and nil omit them, so core applies "default". Judged
+	// on a re-POST too, but a re-POST of a domain that exists never stores
+	// them; UpdateDomain does.
+	Bounce    string          `json:"bounce,omitempty"`
+	DKIM      *DomainDkimMode `json:"dkim,omitempty"`
+	AccountID *string         `json:"accountId,omitempty"`
 	// Platform marks a platform-owned domain (no tenant): marshals as an
 	// explicit `"accountId": null`, which core's system-caller contract
 	// requires — an omitted accountId answers 400 account_required so an

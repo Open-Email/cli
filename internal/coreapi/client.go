@@ -259,6 +259,9 @@ func (c *Client) do(ctx context.Context, r request) (*http.Response, error) {
 		ae := decodeAPIError(hr.StatusCode, data)
 		ae.Method = r.method
 		ae.Path = u.Path[len(c.base.Path)+len("/api/v1"):]
+		if seconds, err := strconv.Atoi(hr.Header.Get("Retry-After")); err == nil && seconds > 0 {
+			ae.RetryAfterSeconds = seconds
+		}
 		if shouldRetryStatus(hr.StatusCode, ae.Code, r) {
 			return true, ae
 		}

@@ -53,9 +53,11 @@ func newDomainDmarcCmd(a *app) *cobra.Command {
 		Long: "Summarize the DMARC aggregate (RUA) reports other receivers sent about this domain: " +
 			"authentication totals, a conservative enforcement-readiness verdict with the blockers behind it, " +
 			"and the busiest sending sources.\n\n" +
-			"Readiness is deliberately pessimistic — a false \"ready\" costs real mail — so thin data, a short " +
+			"Readiness is deliberately pessimistic (a false \"ready\" costs real mail), so thin data, a short " +
 			"observed window, or any material volume of unattributable failure all block. Sources are classified " +
-			"using this platform's own DKIM selectors, so mail OpenEmail relayed is recognized as yours.\n\n" +
+			"using this platform's own DKIM selectors, so mail OpenEmail relayed is recognized as yours. A domain " +
+			"that signs with an account key or under a selector set (`domains update --dkim`) signs under other " +
+			"selectors, so its relayed mail is classed as a third party here.\n\n" +
 			"This reads ingested reports; it does not check the domain's _dmarc DNS record.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

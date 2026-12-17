@@ -1,6 +1,32 @@
 {
   "name": "cli",
-  "unreleased": [],
+  "unreleased": [
+    {
+      "kind": "new",
+      "text": "`accounts update --sending-modes` lets an operator enable custom sending modes. Account owners can use `accounts spf-include`, `accounts dkim-keys`, `accounts selector-sets`, and `accounts sending-health` to configure and check their sending DNS.",
+      "ref": "Open-Email/cli#91"
+    },
+    {
+      "kind": "new",
+      "text": "`domains create` and `domains update` take `--bounce sender` to keep the original return path and `--dkim` to choose an account key or selector set. `domains dns` shows the required records, and an update blocked by DNS shows what needs publishing.",
+      "ref": "Open-Email/cli#91"
+    },
+    {
+      "kind": "changed",
+      "text": "`domains create --mx-host` can prove ownership with one matching MX record, even when other MX hosts are listed. `domains create --dkim set:<id>` can prove ownership when a DKIM alias points to the same alias under the selector set's eligible target domain.",
+      "ref": "Open-Email/cli#91"
+    },
+    {
+      "kind": "new",
+      "text": "`accounts get` shows the sending-mode gate and SPF include, while `domains get` and `domains list` show the domain's bounce and DKIM modes. The account and domain detail screens in `openemail ui` show the same settings.",
+      "ref": "Open-Email/cli#91"
+    },
+    {
+      "kind": "new",
+      "text": "`--json` output includes `sendingModes` and `spfInclude` for accounts, `bounce` and `dkim` for domains, and `reaches` for DNS records that check a CNAME chain. `credentials list --json` shows `hashScheme` for password credentials when the API reports it.",
+      "ref": "Open-Email/cli#91"
+    }
+  ],
   "versions": [
     {
       "version": "0.9.0",

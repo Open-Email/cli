@@ -19,7 +19,9 @@ func newAdminDkimCmd(a *app) *cobra.Command {
 		Long: "One shared RSA key signs all outbound mail, with d= set to each sender's own\n" +
 			"domain so DMARC still aligns. Customers CNAME two selectors at the platform\n" +
 			"zone once and never touch DNS again: rotation happens on our side by\n" +
-			"alternating which selector is active.\n\n" +
+			"alternating which selector is active. A domain in DKIM mode set:<id> signs\n" +
+			"with this key under a provider's own names, whose chains reach the same two\n" +
+			"selectors; one in mode key:<id> signs with the account's own key instead.\n\n" +
 			"The cycle is automatic — generate and publish on the inactive selector every\n" +
 			"30 days, soak for 7 so resolvers pick the record up, then flip. These commands\n" +
 			"observe that cycle; `rotate` and `activate` only make it happen sooner.",

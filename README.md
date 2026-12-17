@@ -101,6 +101,7 @@ editable calendar or contact document.
 | Manage allow and block lists | `do-not-send`, `lists` |
 | Work with calendars and contacts | `calendars`, `addressbooks`, `pim`, `prefs` |
 | Manage accounts, domains, and addresses | `accounts`, `domains`, `mailboxes`, `identities`, `routes`, `patterns` |
+| Send under a provider's own SPF, DKIM and return path | `accounts spf-include`, `accounts selector-sets`, `accounts dkim-keys`, `accounts sending-health`, `domains update --bounce --dkim` |
 | Manage keys and mailbox passwords | `keys`, `credentials` |
 | Use the console, events, or API | `ui`, `watch`, `api`, `deliver` |
 | Operate a deployment | `admin` (requires a system key) |

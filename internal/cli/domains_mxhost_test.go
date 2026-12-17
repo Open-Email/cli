@@ -127,10 +127,15 @@ func TestDomainCreateNotVerifiedNamesTheMXRoute(t *testing.T) {
 		t.Fatalf("want the rendered refusal (errSilent), got %v", err)
 	}
 	got := out.String()
-	for _, want := range []string{"_openemail.customer.test", "every MX record of customer.test already names mx.provider.test", "Keep the current mail routing in place"} {
+	// One MX record naming the host is enough (core ea47252d7): a backup MX
+	// of the customer's own beside it does not stop the proof.
+	for _, want := range []string{"_openemail.customer.test", "an MX record of customer.test already names mx.provider.test", "Keep the current mail routing in place"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("refusal output lacks %q:\n%s", want, got)
 		}
+	}
+	if strings.Contains(got, "every MX record") {
+		t.Fatalf("refusal output still asks for every MX record:\n%s", got)
 	}
 
 	// Without the flag the CLI knows no hostname, so it offers none.
@@ -139,8 +144,43 @@ func TestDomainCreateNotVerifiedNamesTheMXRoute(t *testing.T) {
 	if err := runCmd(newDomainCreateCmd(a), "customer.test"); !errors.Is(err, errSilent) {
 		t.Fatalf("want the rendered refusal (errSilent), got %v", err)
 	}
-	if strings.Contains(out.String(), "every MX record") {
+	if strings.Contains(out.String(), "MX record of customer.test") {
 		t.Fatalf("MX route offered with no --mx-host:\n%s", out.String())
+	}
+}
+
+// With --dkim set:<id> the refusal has a third way out (core ea47252d7): one
+// of the set's aliases at the domain, published as a CNAME to the same alias
+// under the set's target. The CLI knows only the id it was given, so it names
+// the route by the set; with a key, or no --dkim, it offers nothing.
+func TestDomainCreateNotVerifiedNamesTheDKIMRoute(t *testing.T) {
+	refusal := `{"error":"domain_not_verified","record":{"kind":"ownership","type":"TXT","name":"_openemail.customer.test","value":"openemail-verification=abc","purpose":"Prove you control this domain","required":true}}`
+
+	srv, _ := fakeMxHostCore(t, http.StatusBadRequest, refusal)
+	a, out, _ := bufferedApp(srv.URL, false)
+	err := runCmd(newDomainCreateCmd(a), "customer.test", "--dkim", "set:01HZY3B1G1Q2W3E4R5T6Y7V8Z9")
+	if !errors.Is(err, errSilent) {
+		t.Fatalf("want the rendered refusal (errSilent), got %v", err)
+	}
+	got := out.String()
+	for _, want := range []string{"_openemail.customer.test", "selector set 01HZY3B1G1Q2W3E4R5T6Y7V8Z9", "customer.test as a CNAME to the same alias under the set's target", "proven by its own TXT record", "Keep the current mail routing in place"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("refusal output lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "MX record of customer.test") {
+		t.Fatalf("MX route offered with no --mx-host:\n%s", got)
+	}
+
+	for _, args := range [][]string{{"customer.test", "--dkim", "key:01HZY3B1G1Q2W3E4R5T6Y7V8ZA"}, {"customer.test", "--dkim", "default"}} {
+		srv, _ = fakeMxHostCore(t, http.StatusBadRequest, refusal)
+		a, out, _ = bufferedApp(srv.URL, false)
+		if err := runCmd(newDomainCreateCmd(a), args...); !errors.Is(err, errSilent) {
+			t.Fatalf("%v: want the rendered refusal (errSilent), got %v", args, err)
+		}
+		if strings.Contains(out.String(), "selector set") {
+			t.Fatalf("%v: DKIM route offered without a selector set:\n%s", args, out.String())
+		}
 	}
 }
 
@@ -333,6 +373,15 @@ func TestDomainCreateMxHostHelpSaysAReRunStillProvesWithIt(t *testing.T) {
 	}
 	if !strings.Contains(cmd.Long, "A re-run without --mx-host proves with the hostname the domain stores.") {
 		t.Fatalf("create help does not limit the stored-hostname proof to a re-run without the flag:\n%s", cmd.Long)
+	}
+	if !strings.Contains(cmd.Long, "when an MX record names the hostname") || strings.Contains(cmd.Long, "every MX record") {
+		t.Fatalf("create help does not say one MX record naming the hostname is enough:\n%s", cmd.Long)
+	}
+	if strings.Contains(usage, "all name it") || !strings.Contains(usage, "an existing MX record naming it") {
+		t.Fatalf("--mx-host usage does not say one MX record naming it is enough:\n%s", usage)
+	}
+	if !strings.Contains(cmd.Long, "With --dkim set:<id>, one of the set's aliases") {
+		t.Fatalf("create help does not name the DKIM proof:\n%s", cmd.Long)
 	}
 	if strings.Contains(cmd.Long, "Re-runs prove with the hostname the domain stores.") {
 		t.Fatalf("create help still says every re-run proves with the stored hostname:\n%s", cmd.Long)

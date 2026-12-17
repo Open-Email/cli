@@ -51,6 +51,9 @@ var argKinds = map[string]argKind{
 	"credentialId": kindULID,
 	"pickupId":     kindULID,
 	"identityId":   kindULID, // "the same ULID the mailbox API uses"
+	// core#1068: an account's own DKIM keys and selector sets.
+	"dkimKeyId":     kindULID,
+	"selectorSetId": kindULID,
 	// integers
 	"patternId": kindInt,
 	"position":  kindInt,
@@ -76,6 +79,8 @@ var argKinds = map[string]argKind{
 	"username": kindFree, "id": kindFree, "METHOD": kindFree, "path": kindFree,
 	"addressbook": kindFree, "newHref": kindFree, "tokenId": kindFree, "query": kindFree,
 	"key=value": kindFree,
+	// a DKIM selector of the provider's own; core validates the label
+	"selector": kindFree,
 	"accepted|declined|tentative|needs-action": kindFree,
 	"domain|mailbox|account":                   kindFree,
 	// templated mail (core docs/templated-mail-design.md)

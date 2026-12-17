@@ -84,7 +84,9 @@ func newDomainListCmd(a *app) *cobra.Command {
 			a.out.Emit(map[string]any{"domains": items, "nextCursor": next}, func(w io.Writer) {
 				// MX HOST is where to look before releasing a vanity mx hostname:
 				// core refuses that (hostname_in_use) while any domain names it.
-				headers := []string{"DOMAIN", "ENABLED", "RECEIVING", "SENDING", "FBL", "DMARC RUA", "ALIAS OF", "MX HOST"}
+				// BOUNCE and DKIM are the sending modes (core#1068); the DKIM
+				// column names the arm, and `get` the key or set id.
+				headers := []string{"DOMAIN", "ENABLED", "RECEIVING", "SENDING", "FBL", "DMARC RUA", "ALIAS OF", "MX HOST", "BOUNCE", "DKIM"}
 				if counts {
 					headers = append(headers, "MAILBOXES")
 				}
@@ -96,6 +98,7 @@ func newDomainListCmd(a *app) *cobra.Command {
 					row := []string{
 						d.Domain, boolYN(d.Enabled), boolYN(d.Receiving), boolYN(d.Sending),
 						boolYN(d.FBL), boolYN(d.DMARC), strOr(d.AliasOf, "—"), strOr(d.MxHost, "—"),
+						orDash(d.Bounce), dkimModeShort(d.DKIM),
 					}
 					if counts {
 						mc := "—"
@@ -137,6 +140,7 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 		jmap, dav, itip, sendOnly, receiveOnly      bool
 		subaddressing                               bool
 		aliasOf, account, mxHost                    string
+		bounce, dkim                                string
 	)
 	cmd := &cobra.Command{
 		Use:   "create <domain>",
@@ -155,12 +159,21 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 			"`domains hostnames set <that-domain> mx <hostname>`), so one MX name serves many domains. The DNS " +
 			"checklist then asks for an MX record pointing at it, with OpenEmail's MX host still accepted, and counts " +
 			"it live once that claim is verified. Delivery follows the domain's receiving settings. With --send-only, " +
-			"the checklist has no MX record. Existing DNS can prove control without a TXT record when every MX record names " +
-			"the hostname and the claiming domain is eligible to lend proof. A re-run without --mx-host proves with the hostname the domain stores. " +
+			"the checklist has no MX record. Existing DNS can prove control without a TXT record when an MX record names " +
+			"the hostname (another host beside it changes nothing) and the claiming domain is eligible to lend proof. A re-run without --mx-host proves with the hostname the domain stores. " +
 			"A re-run never changes it on a domain that exists; use `domains update --mx-host`.\n\n" +
+			"--bounce and --dkim pick the domain's SENDING MODES (both default to `default`). --bounce sender keeps " +
+			"the envelope sender as submitted, so bounces go to your own systems and the domain's SPF record must " +
+			"include the account's SPF include (`accounts spf-include set`). --dkim key:<id> signs with one of the " +
+			"account's own keys (`accounts dkim-keys`), --dkim set:<id> with the platform key under one of its selector " +
+			"sets (`accounts selector-sets`). Anything but default needs the account's sending modes, which an operator " +
+			"opens. A re-run never changes the modes of a domain that exists, and says so; use `domains update`.\n\n" +
+			"With --dkim set:<id>, one of the set's aliases already published at the domain as a CNAME to the same " +
+			"alias under the set's target also proves control without a TXT record, while that target was proven by " +
+			"its own TXT record (or created by an operator). A re-run without --dkim proves with the set the domain stores.\n\n" +
 			"System keys must choose ownership explicitly: --account <id> for a tenant domain, or " +
 			"--platform for a platform domain owned by no account (operator-only; invisible to every tenant). " +
-			"Account keys need neither — they always own what they create.",
+			"Account keys need neither: they always own what they create.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := a.authedClient()
@@ -169,6 +182,23 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 			}
 			if platform && cmd.Flags().Changed("account") {
 				return usageError(errors.New("--account and --platform are mutually exclusive"))
+			}
+			var bounceMode string
+			if cmd.Flags().Changed("bounce") {
+				if bounceMode, err = parseBounceFlag(bounce); err != nil {
+					return err
+				}
+			}
+			var dkimMode *coreapi.DomainDkimMode
+			if cmd.Flags().Changed("dkim") {
+				if dkimMode, err = parseDkimFlag(dkim); err != nil {
+					return err
+				}
+			}
+			// A platform domain belongs to no account, so it has no include,
+			// key or set to name (core: 403 sending_modes_disabled).
+			if platform && (bounceMode == "sender" || (dkimMode != nil && !dkimMode.IsDefault())) {
+				return usageError(errors.New("--platform cannot take --bounce sender, --dkim key: or --dkim set:: a platform domain has no account to hold an SPF include, key or selector set"))
 			}
 			in := coreapi.DomainCreateInput{
 				Domain:        args[0],
@@ -182,6 +212,8 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 				DAV:           boolPtrIfChanged(cmd, "dav", dav),
 				ITIP:          boolPtrIfChanged(cmd, "itip", itip),
 				Subaddressing: boolPtrIfChanged(cmd, "subaddressing", subaddressing),
+				Bounce:        bounceMode,
+				DKIM:          dkimMode,
 				Platform:      platform,
 			}
 			if cmd.Flags().Changed("alias-of") {
@@ -217,13 +249,25 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 						fmt.Fprintln(w)
 						printDNSRecords(w, a.out, []coreapi.DNSRecordCheck{{DNSRecord: rec}}, false)
 						// Core's record stays the TXT whichever route failed, so the
-						// MX route is the CLI's to name, and only for a hostname the
-						// user typed: a re-run without the flag proves with the stored
-						// one, which this side does not know.
+						// MX and DKIM routes are the CLI's to name, and only for a
+						// hostname or selector set the user typed: a re-run without
+						// the flag proves with the stored one, which this side does
+						// not know. One MX record, or one alias, is enough.
+						set := ""
+						if dkimMode != nil {
+							set = dkimMode.SelectorSet
+						}
 						if in.MxHost != nil {
 							fmt.Fprintln(w)
-							fmt.Fprintf(w, "You can also prove control through existing DNS when every MX record of %s already names %s.\n", args[0], *in.MxHost)
-							fmt.Fprintln(w, a.out.Dim("That proves control while "+*in.MxHost+" is claimed by another domain of this account whose own control is proven (its claim verified, or that domain not itself created through an MX proof)."))
+							fmt.Fprintf(w, "You can also prove control through existing DNS when an MX record of %s already names %s.\n", args[0], *in.MxHost)
+							fmt.Fprintln(w, a.out.Dim("That proves control while "+*in.MxHost+" is claimed by another domain of this account whose own control is proven (its claim verified, or that domain not itself created through an MX or DKIM proof)."))
+						}
+						if set != "" {
+							fmt.Fprintln(w)
+							fmt.Fprintf(w, "You can also prove control through existing DNS when one of selector set %s's aliases is published at %s as a CNAME to the same alias under the set's target.\n", set, args[0])
+							fmt.Fprintln(w, a.out.Dim("That proves control while the set's target is a domain of this account proven by its own TXT record (or created by an operator), and "+args[0]+" is not the target itself. A CNAME straight to OpenEmail's oe1 or oe2 name proves nothing."))
+						}
+						if in.MxHost != nil || set != "" {
 							fmt.Fprintln(w, "Keep the current mail routing in place until the domain and its recipients are ready to receive here.")
 						}
 					})
@@ -236,6 +280,9 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 				printDomain(w, a.out, d)
 				printOnboardingNext(w, a.out, d, records)
 			})
+			// stderr in both modes: --json scripts read the modes from stdout,
+			// and a person needs to hear that nothing changed.
+			warnModeNotStored(a, d, bounceMode, dkimMode)
 			return nil
 		},
 	}
@@ -250,7 +297,10 @@ func newDomainCreateCmd(a *app) *cobra.Command {
 	cmd.Flags().BoolVar(&itip, "itip", true, "inbound iTIP auto-apply (on by default): file arriving invitations into the recipient's calendar and let CalDAV clients such as Apple Calendar invite through the server; --itip=false leaves arriving invitations as ordinary mail")
 	cmd.Flags().BoolVar(&subaddressing, "subaddressing", true, "plus-addressing (on by default): mail to alice+anything@ reaches alice@, and alice+*@ is a permitted sender family; --subaddressing=false makes + an ordinary character on this domain")
 	cmd.Flags().StringVar(&aliasOf, "alias-of", "", "make this domain an alias of another")
-	cmd.Flags().StringVar(&mxHost, "mx-host", "", "vanity MX hostname another domain of this account claims (its mx hostname): the DNS checklist asks for an MX record pointing at it, and existing MX records that all name it can prove control without a TXT record. On a re-run for a domain that exists it is still checked and used to prove control, but never stored; change it with domains update --mx-host")
+	cmd.Flags().StringVar(&mxHost, "mx-host", "", "vanity MX hostname another domain of this account claims (its mx hostname): the DNS checklist asks for an MX record pointing at it, and an existing MX record naming it can prove control without a TXT record. On a re-run for a domain that exists it is still checked and used to prove control, but never stored; change it with domains update --mx-host")
+	cmd.Flags().StringVar(&bounce, "bounce", "", bounceFlagUsage+". A re-run never changes it on a domain that exists")
+	cmd.Flags().StringVar(&dkim, "dkim", "", dkimFlagUsage+". A re-run never changes it on a domain that exists")
+	registerDomainModeCompletion(cmd)
 	cmd.Flags().StringVar(&account, "account", "", "owning account id (system keys; account keys always own their domains)")
 	cmd.Flags().BoolVar(&platform, "platform", false, "platform domain owned by no account (system keys only; invisible to tenants)")
 	if eagerProfileRole() != coreapi.PrincipalSystem {
@@ -269,14 +319,18 @@ func newDomainDNSCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dns <domain>",
 		Short: "Show the DNS records a domain needs and whether each is live",
-		Long: "Show the DNS records this domain needs (MX for receiving; the oe-bounce CNAME and both " +
-			"DKIM CNAMEs for sending; a recommended DMARC; and the JMAP/DAV SRV records where enabled) " +
-			"and whether each resolves.\n\n" +
-			"The \"spf\" kind is that oe-bounce CNAME, not a TXT record at your apex: outbound mail " +
-			"carries a return path inside the subdomain, so SPF is evaluated — and aligned — there.\n\n" +
+		Long: "Show the DNS records this domain needs (MX for receiving; the bounce and DKIM records for " +
+			"sending; a recommended DMARC; and the JMAP/DAV SRV records where enabled) and whether each resolves.\n\n" +
+			"The sending records follow the domain's sending modes. With --bounce default the \"spf\" kind is " +
+			"the oe-bounce CNAME, not a TXT record at your apex: outbound mail carries a return path inside the " +
+			"subdomain, so SPF is evaluated, and aligned, there. With --bounce sender it IS your apex SPF TXT: add " +
+			"the include to the SPF record you already publish rather than publishing a second one. DKIM is two " +
+			"CNAMEs to oe1 and oe2 by default, one TXT for an account key (publish it whole and unquoted), or two " +
+			"alias CNAMEs for a selector set, each of whose chains must reach the platform name shown under the " +
+			"table. A record's purpose is printed there whenever it carries such instructions.\n\n" +
 			"Liveness is a resolver view, so it can lag your DNS provider by a few minutes. A verdict is " +
 			"cached briefly; --force re-queries now. When DNS cannot be queried at all the records are " +
-			"still listed with liveness shown as \"?\" — unknown, not missing.\n\n" +
+			"still listed with liveness shown as \"?\": unknown, not missing.\n\n" +
 			"This command only reports. To activate sending, publish the records and re-run " +
 			"`openemail domains create <domain>`.",
 		Args: cobra.ExactArgs(1),
@@ -335,6 +389,7 @@ func newDomainUpdateCmd(a *app) *cobra.Command {
 		aliasOf, mxHost       string
 		clearAlias            bool
 		clearMxHost           bool
+		bounce, dkim          string
 	)
 	cmd := &cobra.Command{
 		Use:   "update <domain>",
@@ -345,7 +400,12 @@ func newDomainUpdateCmd(a *app) *cobra.Command {
 			"--mx-host points the DNS checklist's MX record at a vanity MX hostname that ANOTHER domain of this " +
 			"account claims (its mx hostname); --clear-mx-host goes back to OpenEmail's MX host. A domain that claims " +
 			"an mx hostname of its own cannot also name one: release its own first (`domains hostnames delete <domain> mx`). " +
-			"Neither flag combines with --alias-of: make the domain an alias and set its MX host in two updates.",
+			"Neither flag combines with --alias-of: make the domain an alias and set its MX host in two updates.\n\n" +
+			"--bounce and --dkim change the domain's SENDING MODES. Moving to anything but default needs the " +
+			"account's sending modes (and, for --bounce sender, its SPF include); moving back to default never does. " +
+			"On a domain that already sends, the new mode's records are checked live first, and core refuses " +
+			"(409 sending_records_not_live) until they are published: publish them and run the same update again. " +
+			"Neither flag combines with --alias-of either.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := a.authedClient()
@@ -364,7 +424,26 @@ func newDomainUpdateCmd(a *app) *cobra.Command {
 			if cmd.Flags().Changed("alias-of") && (clearMxHost || cmd.Flags().Changed("mx-host")) {
 				return usageError(errors.New("--alias-of cannot be combined with --mx-host or --clear-mx-host: make the domain an alias and set its MX host in two updates"))
 			}
+			// The same rule for the sending modes, whatever their values (400
+			// alias_sending_modes_exclusive). --clear-alias is a null and rides.
+			if cmd.Flags().Changed("alias-of") && (cmd.Flags().Changed("bounce") || cmd.Flags().Changed("dkim")) {
+				return usageError(errors.New("--alias-of cannot be combined with --bounce or --dkim: change the modes and make the domain an alias in two updates"))
+			}
 			patch := map[string]any{}
+			if cmd.Flags().Changed("bounce") {
+				v, perr := parseBounceFlag(bounce)
+				if perr != nil {
+					return perr
+				}
+				patch["bounce"] = v
+			}
+			if cmd.Flags().Changed("dkim") {
+				v, perr := parseDkimFlag(dkim)
+				if perr != nil {
+					return perr
+				}
+				patch["dkim"] = v
+			}
 			if cmd.Flags().Changed("enabled") {
 				patch["enabled"] = enabled
 			}
@@ -418,15 +497,34 @@ func newDomainUpdateCmd(a *app) *cobra.Command {
 			}
 			d, err := client.UpdateDomain(cmd.Context(), args[0], patch)
 			if err != nil {
+				// A domain that already sends has a new mode's records checked
+				// live first; core refuses with them as found. Render them as
+				// the DNS table they are, not as Detail()'s map dump.
+				if recs, ok := coreapi.SendingRecordsNotLive(err); ok {
+					a.out.Emit(map[string]any{"error": "sending_records_not_live", "records": recs}, func(w io.Writer) {
+						a.out.Warnf("the new mode's records for %s are not live yet; nothing was changed.", args[0])
+						fmt.Fprintln(w, "Publish these, then run the same update again:")
+						fmt.Fprintln(w)
+						printDNSRecords(w, a.out, recs, true)
+					})
+					return errSilent
+				}
 				return err
 			}
 			a.out.Emit(d, func(w io.Writer) {
 				a.out.Successf("Updated domain %s", d.Domain)
 				printDomain(w, a.out, d)
+				// Core drops the changed kind's DNS verdict until the next check.
+				if cmd.Flags().Changed("bounce") || cmd.Flags().Changed("dkim") {
+					a.out.Msgf("  the records for the new mode: openemail domains dns %s", d.Domain)
+				}
 			})
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&bounce, "bounce", "", bounceFlagUsage)
+	cmd.Flags().StringVar(&dkim, "dkim", "", dkimFlagUsage)
+	registerDomainModeCompletion(cmd)
 	cmd.Flags().BoolVar(&enabled, "enabled", false, "set enabled")
 	cmd.Flags().BoolVar(&sendOnly, "send-only", false, "make the domain SEND-ONLY: mailboxes stay with another provider, only sending is here — the platform relays mail for it to its own MX and drops the MX record from the DNS checklist. --send-only=false turns receiving here back on")
 	cmd.Flags().BoolVar(&receiveOnly, "receive-only", false, "make the domain RECEIVE-ONLY: mail arrives here, outbound goes through another provider — the bounce and DKIM records leave the DNS checklist and the verdict. --receive-only=false asks for them again")
@@ -607,6 +705,9 @@ func printDomain(w io.Writer, p *Printer, d *coreapi.Domain) {
 		{"Plus-addressing", boolYN(d.Subaddressing)},
 		{"Alias of", strOr(d.AliasOf, "—")},
 		{"MX host", mxHostLine(d)},
+		// The sending modes (core#1068).
+		{"Bounce", bounceModeLine(d)},
+		{"DKIM", dkimModeLine(d)},
 		{"Account", strOr(d.AccountID, "platform (no account)")},
 		{"Created", fmtEpoch(d.CreatedAt)},
 	}
@@ -669,9 +770,17 @@ func printDNSRecords(w io.Writer, p *Printer, records []coreapi.DNSRecordCheck, 
 		// so. Hence every row with alternates gets its purpose under the table.
 		if len(r.Accept) > 0 {
 			value = fmt.Sprintf("%s [or %s]", value, strings.Join(r.Accept, ", "))
-			if r.Purpose != "" {
-				notes = append(notes, fmt.Sprintf("%s %s: %s", r.Kind, r.Name, r.Purpose))
-			}
+		}
+		// The sending modes' records (core#1068) carry their instructions in
+		// the purpose alone: add the include to the SPF record already there
+		// rather than publishing a second, publish the key TXT whole and
+		// unquoted, and make the alias chain reach the platform name. So a
+		// purpose prints for those too, not only beside alternates.
+		if r.Purpose != "" && (len(r.Accept) > 0 || r.Reaches != "" || modeTXT(r.DNSRecord)) {
+			notes = append(notes, fmt.Sprintf("%s %s: %s", r.Kind, r.Name, r.Purpose))
+		}
+		if line := reachesNote(r); line != "" {
+			notes = append(notes, line)
 		}
 		row := []string{r.Kind, r.Type, r.Name, value, boolYN(r.Required)}
 		if withLiveness {
@@ -687,6 +796,33 @@ func printDNSRecords(w io.Writer, p *Printer, records []coreapi.DNSRecordCheck, 
 			fmt.Fprintln(w, sanitizeCell(n))
 		}
 	}
+}
+
+// modeTXT reports a TXT record of the spf or dkim kind: the apex SPF of
+// bounce mode sender, or an account key's public half.
+func modeTXT(r coreapi.DNSRecord) bool {
+	return r.Type == "TXT" && (r.Kind == "spf" || r.Kind == "dkim")
+}
+
+// reachesNote is the line under a selector-set alias row: the platform name
+// its chain must reach (once, so not when the value already is that name),
+// and on a failing check the chain core found, hop by hop, which is the only
+// way to see where it stops.
+func reachesNote(r coreapi.DNSRecordCheck) string {
+	if r.Reaches == "" {
+		return ""
+	}
+	var parts []string
+	if r.Reaches != r.Value {
+		parts = append(parts, "must reach "+r.Reaches)
+	}
+	if r.OK != nil && !*r.OK {
+		parts = append(parts, "chain found: "+joinFound(r.Found, " -> "))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "  " + r.Name + " " + strings.Join(parts, "; ")
 }
 
 // printOnboardingNext tells the customer what is left. Sending is EARNED by

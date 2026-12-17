@@ -44,6 +44,17 @@ func contractPairings() []pairing {
 	return []pairing{
 		// Directory / control plane.
 		{val: Domain{}, comp: "Domain"},
+		// The `dkim` union (core#1068): its two object arms' keys. Domain.dkim
+		// is a $ref, which the Domain row does not follow.
+		{val: DomainDkimMode{}, comp: "DomainDkimMode"},
+		// The account half of sending modes (core#1068).
+		{val: AccountSpfInclude{}, comp: "AccountSpfInclude"},
+		{val: AccountDkimKey{}, comp: "AccountDkimKey"},
+		{val: AccountSelectorSet{}, comp: "AccountSelectorSet"},
+		{val: SendingHealth{}, comp: "SendingHealth"},
+		{val: SpfIncludeHealth{}, comp: "SpfIncludeHealth"},
+		{val: SelectorSetHealth{}, comp: "SelectorSetHealth"},
+		{val: SelectorSetAliasHealth{}, comp: "SelectorSetAliasHealth"},
 		// Support's read of one mailbox's calendar scheduling (core's reader C).
 		{val: MailboxScheduling{}, comp: "SystemMailboxScheduling"},
 		{val: SchedulingJob{}, comp: "SchedulingJobSummary"},

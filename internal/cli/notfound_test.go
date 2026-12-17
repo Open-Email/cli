@@ -97,6 +97,28 @@ func TestDescribeNotFound(t *testing.T) {
 			hints:   []string{`"alice" does not look like an identity id`},
 		},
 		{
+			// core#1068: a missing key or set is the key or set, not the account
+			// it was asked under.
+			path:    "/accounts/" + mb + "/dkim-keys/" + mb,
+			subject: `no DKIM key "` + mb + `" in account "` + mb + `"`,
+			hints:   []string{"openemail accounts dkim-keys list"},
+		},
+		{
+			path:    "/accounts/" + mb + "/selector-sets/" + strings.ToLower(mb),
+			subject: `no selector set "` + strings.ToLower(mb) + `" in account "` + mb + `"`,
+			hints:   []string{"did you mean " + mb, "openemail accounts selector-sets list"},
+		},
+		{
+			// The leaf routes have no id of their own: only the account can be
+			// missing there.
+			path:    "/accounts/" + mb + "/spf-include",
+			subject: `no account "` + mb + `"`,
+		},
+		{
+			path:    "/accounts/" + mb + "/sending-health",
+			subject: `no account "` + mb + `"`,
+		},
+		{
 			// Nothing this table knows: say what was asked so the reader can see
 			// the path, instead of pretending to know what it names.
 			path:   "/nonsense/route",

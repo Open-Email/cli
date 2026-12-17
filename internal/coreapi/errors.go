@@ -31,6 +31,8 @@ type APIError struct {
 	Issues  []ValidationIssue
 	Extra   map[string]any
 	Body    []byte
+	// RetryAfterSeconds is the response's Retry-After delay when given in seconds.
+	RetryAfterSeconds int
 	// NoMailStore is a local diagnosis confirmed by a successful identity read
 	// with the same bearer. Status, Code and Body remain the original response.
 	NoMailStore bool

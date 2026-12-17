@@ -27,6 +27,13 @@ error goes to stderr.
   `admin pickup ingest`) are echoed as **core's exact response bytes** — so union
   discriminators (`status`), `duplicate:false`, and null `uid`/`uidValidity`/
   `threadId` are preserved verbatim rather than lost to Go's `omitempty`.
+  `accounts sending-health` is echoed the same way, so a verdict core left out
+  (`ok` absent: the lookup failed) stays absent rather than reading as `false`.
+- **A refusal with records to publish** writes them to stdout as
+  `{"error": "<code>", ...}`: `domains create` on `domain_not_verified` (with
+  `record`), and `domains update` on `sending_records_not_live` (with `records`,
+  the new sending mode's records as the live check found them). The command
+  still exits non-zero.
 - **Timestamps** are epoch **seconds** (as core emits them). Human output renders
   them in local time; `--json` keeps the raw number. One exception: an all-day
   invitation (`calendars invitations show`, the console's RSVP banner) is shown
@@ -44,7 +51,9 @@ Pagination exceptions (mirroring core):
 - Structured search pages by `--position`, not `--cursor` or `--all`.
 - `search --mode hybrid|semantic` returns ranked candidates and accepts
   `--cursor`, but does not support `--all`.
-- `labels list`, `sieve scripts list`, and `credentials list` are unpaginated.
+- `labels list`, `sieve scripts list`, `credentials list`,
+  `accounts dkim-keys list` (`{"dkimKeys": [...]}`) and
+  `accounts selector-sets list` (`{"selectorSets": [...]}`) are unpaginated.
 
 ## Exit codes
 
