@@ -31,7 +31,7 @@ HEADINGS='{"breaking":"Breaking","new":"New","changed":"Changed","fixed":"Fixed"
 # What a version with no notes says in their place: a release of nothing its
 # users see (its dependencies updated, a rebuild), as openemail's
 # docs/RELEASES.md says it ("Writing a note"), word for word.
-NO_NOTES='This version changes nothing you use: its work is all under the hood.'
+NO_NOTES='Improvements under the hood.'
 
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 ok()  { printf '\033[32m✓\033[0m %s\n' "$*" >&2; }

@@ -51,7 +51,7 @@ state "";                   check "nothing waiting makes the next a patch" "v0.9
 run prepare >/dev/null
 check "nothing waiting prepares a patch with no notes" "0.9.3 null 0" "$(jq -r '"\(.versions[0].version) \(.versions[0].published) \(.versions[0].notes | length)"' "$work/releases.json")"
 check "a version with no notes passes check" "ok" "$(run check && echo ok)"
-check "a version with no notes says so in its notes" "This version changes nothing you use: its work is all under the hood." "$(run notes v0.9.3)"
+check "a version with no notes says so in its notes" "Improvements under the hood." "$(run notes v0.9.3)"
 check "a version on its way takes no empty prepare" "refused" "$(run prepare >/dev/null && echo prepared || echo refused)"
 state "fixed";              check "a state of the right shape passes check" "ok" "$(run check && echo ok)"
 jq '.unreleased[0].kind = "added"' "$work/releases.json" > "$work/s.json" && mv "$work/s.json" "$work/releases.json"
