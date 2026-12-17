@@ -28,6 +28,10 @@ set -euo pipefail
 STATE="$(cd "$(dirname "$0")/.." && pwd)/releases.json"
 KINDS='["breaking","new","changed","fixed"]'
 HEADINGS='{"breaking":"Breaking","new":"New","changed":"Changed","fixed":"Fixed"}'
+# What a version with no notes says in their place: a release of nothing its
+# users see (its dependencies updated, a rebuild), as openemail's
+# docs/RELEASES.md says it ("Writing a note"), word for word.
+NO_NOTES='This version changes nothing you use: its work is all under the hood.'
 
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 ok()  { printf '\033[32m✓\033[0m %s\n' "$*" >&2; }
@@ -72,8 +76,8 @@ problems() {
         (if .published == null or ((.published | type) == "string" and (.published | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))) then empty
          else "versions[\($i)].published is \(.published | tojson): a day, 2026-12-18, or null" end),
         (if .published == null and $i > 0 then "versions[\($i)] (\(.version)) is not published, and only the newest may wait" else empty end),
-        (if (.notes | type) == "array" and (.notes | length) > 0 then (.notes | to_entries[] | .key as $k | .value | note_problems("versions[\($i)].notes[\($k)]"))
-         else "versions[\($i)].notes is empty" end),
+        (if (.notes | type) == "array" then (.notes | to_entries[] | .key as $k | .value | note_problems("versions[\($i)].notes[\($k)]"))
+         else "versions[\($i)].notes is no list: one note a change, or none for a release of nothing its users see" end),
         (keys - ["version", "published", "summary", "notes"] | .[] | "versions[\($i)] holds \(.), which has no place there")),
       ([.[] | .version | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))] as $vs
         | range(1; $vs | length) as $i
@@ -110,8 +114,8 @@ cmd="${1:-}"
 shift || true
 case "$cmd" in
   next)
-    [ "$(jq '.unreleased | length' "$STATE")" -gt 0 ] || jq -e '.versions[0].published == null' "$STATE" >/dev/null \
-      || die "no note waits and no version waits: there is nothing to release"
+    # With no note waiting and no version on its way, the next release is a
+    # patch of nothing its users see.
     printf 'v%s\n' "$(next_version)"
     ;;
   waiting)
@@ -125,7 +129,11 @@ $found"
     ;;
   prepare)
     [ -z "$(problems)" ] || die "releases.json has problems: scripts/release-state.sh check"
-    [ "$(jq '.unreleased | length' "$STATE")" -gt 0 ] || die "no note waits: there is nothing to release"
+    # With no note waiting, a release of nothing its users see is a patch with
+    # no notes; a version already on its way has nothing to take.
+    if [ "$(jq '.unreleased | length' "$STATE")" -eq 0 ] && jq -e '(.versions | length) > 0 and .versions[0].published == null' "$STATE" >/dev/null; then
+      die "no note waits, and v$(jq -r '.versions[0].version' "$STATE") is already on its way"
+    fi
     asked=$(next_version)
     num=$(number "${1:-v$asked}")
     [ "$(printf '%s\n%s\n' "$asked" "$num" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$asked" ] \
@@ -159,9 +167,10 @@ $found"
   notes)
     num=$(number "${1:-}")
     jq -e --arg v "$num" 'any(.versions[]; .version == $v)' "$STATE" >/dev/null || die "releases.json has no v$num"
-    jq -r --arg v "$num" --argjson kinds "$KINDS" --argjson headings "$HEADINGS" '
+    jq -r --arg v "$num" --argjson kinds "$KINDS" --argjson headings "$HEADINGS" --arg none "$NO_NOTES" '
       .versions[] | select(.version == $v) as $entry
       | [ ($entry.summary // empty),
+          (if ($entry.notes | length) == 0 then $none else empty end),
           ($kinds[] as $k
             | [$entry.notes[] | select(.kind == $k) | "- " + .text] as $items
             | select($items | length > 0)
