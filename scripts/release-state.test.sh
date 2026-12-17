@@ -47,7 +47,12 @@ run prepare >/dev/null
 check "notes join the version on its way and raise it" "0.10.0 3 0" "$(jq -r '"\(.versions[0].version) \(.versions[0].notes | length) \(.unreleased | length)"' "$work/releases.json")"
 
 state "new";                check "a version lower than the notes ask for is refused" "refused" "$(run prepare v0.9.3 >/dev/null && echo prepared || echo refused)"
-state "";                   check "nothing waiting is nothing to prepare" "refused" "$(run prepare >/dev/null && echo prepared || echo refused)"
+state "";                   check "nothing waiting makes the next a patch" "v0.9.3" "$(run next)"
+run prepare >/dev/null
+check "nothing waiting prepares a patch with no notes" "0.9.3 null 0" "$(jq -r '"\(.versions[0].version) \(.versions[0].published) \(.versions[0].notes | length)"' "$work/releases.json")"
+check "a version with no notes passes check" "ok" "$(run check && echo ok)"
+check "a version with no notes says so in its notes" "This version changes nothing you use: its work is all under the hood." "$(run notes v0.9.3)"
+check "a version on its way takes no empty prepare" "refused" "$(run prepare >/dev/null && echo prepared || echo refused)"
 state "fixed";              check "a state of the right shape passes check" "ok" "$(run check && echo ok)"
 jq '.unreleased[0].kind = "added"' "$work/releases.json" > "$work/s.json" && mv "$work/s.json" "$work/releases.json"
 check "a note of no kind fails check" "failed" "$(run check && echo ok || echo failed)"

@@ -26,8 +26,11 @@ published versions alone.
   `VERSION=` lower than the notes ask for is refused. More merged before
   the release: prepare again, and they join the version on its way,
   raising it when they ask for more.
-- **`release.sh` refuses a tag** whose version waits in `releases.json` with
-  no notes, or with notes waiting outside it.
+- **`release.sh` refuses a tag** whose version does not wait in
+  `releases.json`, or with notes waiting outside it. A version with no
+  notes is a release of nothing its users see (its dependencies updated, a
+  rebuild): `make prepare` makes one, a patch, when no note waits, and its
+  GitHub release says so in one line.
 - **The workflow writes the GitHub release** from the version's notes
   (`scripts/release-state.sh notes`), in place of goreleaser's list of
   commit subjects.
