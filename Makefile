@@ -47,15 +47,20 @@ snapshot: ## Dry-run a full goreleaser build (needs goreleaser installed)
 next: ## The version the waiting notes ask for (Semantic Versioning, from their kinds)
 	./scripts/release-state.sh next
 
+# The version a release command was given (make prepare VERSION=v0.9.0): VERSION
+# only when it comes from the command line or the environment, never the build's
+# default above (git describe, v0.8.0-14-gfbd33b6), which no release takes.
+RELEASE_VERSION = $(if $(filter command line environment environment override,$(origin VERSION)),$(VERSION))
+
 prepare: ## Make the waiting notes the next version, before a release: make prepare [VERSION=v0.9.0] (worked out from the notes when not given)
-	./scripts/release-state.sh prepare $(VERSION)
+	./scripts/release-state.sh prepare $(RELEASE_VERSION)
 
 publish: ## Mark a release out once its tag is on origin: make publish VERSION=v0.9.0
-	@test -n "$(VERSION)" || { echo "usage: make publish VERSION=vX.Y.Z"; exit 1; }
-	./scripts/release-state.sh publish $(VERSION)
+	@test -n "$(RELEASE_VERSION)" || { echo "usage: make publish VERSION=vX.Y.Z"; exit 1; }
+	./scripts/release-state.sh publish $(RELEASE_VERSION)
 
 release: ## Cut the release waiting in releases.json: make release [VERSION=v0.9.0] [MESSAGE="..."]
-	./scripts/release.sh $(VERSION) $(if $(MESSAGE),-m "$(MESSAGE)")
+	./scripts/release.sh $(RELEASE_VERSION) $(if $(MESSAGE),-m "$(MESSAGE)")
 
 sync-spec: ## Refresh the vendored openapi.snapshot.json from core ($(CORE_DIR); run `npm run spec` there first)
 	@test -f $(CORE_DIR)/openapi.snapshot.json || { echo "not found: $(CORE_DIR)/openapi.snapshot.json (set CORE_DIR or run 'npm run spec' in core)"; exit 1; }

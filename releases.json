@@ -1,33 +1,38 @@
 {
   "name": "cli",
-  "unreleased": [
-    {
-      "kind": "new",
-      "text": "`domains create --mx-host <hostname>` and `domains update --mx-host <hostname>` point a domain's MX at a vanity MX hostname another domain of the account claims, so one MX name serves many domains; `domains update --clear-mx-host` takes it off. When every MX record of the domain names that hostname, it proves control without a TXT record.",
-      "ref": "Open-Email/cli#90"
-    },
-    {
-      "kind": "new",
-      "text": "`domains get` shows a domain's MX host, and `domains list` an MX HOST column: where to look before releasing a hostname a domain still names.",
-      "ref": "Open-Email/cli#90"
-    },
-    {
-      "kind": "changed",
-      "text": "A refusal around a shared MX hostname (`mx_host_unavailable`, `alias_mx_host_exclusive`, `domain_has_mx_hostname`, `domain_uses_mx_host`, `hostname_in_use`) says what to do next and names the refused domain.",
-      "ref": "Open-Email/cli#90"
-    },
-    {
-      "kind": "changed",
-      "text": "The commands' help speaks of OpenEmail's MX and the addresses OpenEmail hosts, as the docs written from it do.",
-      "ref": "Open-Email/cli#88"
-    },
-    {
-      "kind": "fixed",
-      "text": "`domains events --json` keeps the window the API answers with (`from` and `to`), so a page read with `--cursor` keeps its bounds.",
-      "ref": "Open-Email/cli#84"
-    }
-  ],
+  "unreleased": [],
   "versions": [
+    {
+      "version": "0.9.0",
+      "published": null,
+      "notes": [
+        {
+          "kind": "new",
+          "text": "`domains create --mx-host <hostname>` and `domains update --mx-host <hostname>` point a domain's MX at a vanity MX hostname another domain of the account claims, so one MX name serves many domains; `domains update --clear-mx-host` takes it off. When every MX record of the domain names that hostname, it proves control without a TXT record.",
+          "ref": "Open-Email/cli#90"
+        },
+        {
+          "kind": "new",
+          "text": "`domains get` shows a domain's MX host, and `domains list` an MX HOST column: where to look before releasing a hostname a domain still names.",
+          "ref": "Open-Email/cli#90"
+        },
+        {
+          "kind": "changed",
+          "text": "A refusal around a shared MX hostname (`mx_host_unavailable`, `alias_mx_host_exclusive`, `domain_has_mx_hostname`, `domain_uses_mx_host`, `hostname_in_use`) says what to do next and names the refused domain.",
+          "ref": "Open-Email/cli#90"
+        },
+        {
+          "kind": "changed",
+          "text": "The commands' help speaks of OpenEmail's MX and the addresses OpenEmail hosts, as the docs written from it do.",
+          "ref": "Open-Email/cli#88"
+        },
+        {
+          "kind": "fixed",
+          "text": "`domains events --json` keeps the window the API answers with (`from` and `to`), so a page read with `--cursor` keeps its bounds.",
+          "ref": "Open-Email/cli#84"
+        }
+      ]
+    },
     {
       "version": "0.8.0",
       "published": "2026-12-01",
